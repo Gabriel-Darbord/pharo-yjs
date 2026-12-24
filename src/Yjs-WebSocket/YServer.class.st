@@ -209,6 +209,13 @@ YServer >> origins: aCollection [
 ]
 
 { #category : 'accessing' }
+YServer >> pageUrl [
+	"Answer the address of my pages in a browser."
+
+	^ (self url copyReplaceAll: 'ws://' with: 'http://') , '/'
+]
+
+{ #category : 'accessing' }
 YServer >> pages [
 
 	^ pages

@@ -78,6 +78,54 @@ YTextTest >> testAttributesOfEmbed [
 		'[{"insert":"a","attributes":{"bold":true}},{"insert":{"image":"imageSrc.png"},"attributes":{"width":100}},{"insert":"b","attributes":{"bold":true}}]'
 ]
 
+{ #category : 'tests' }
+YTextTest >> testChangeTo [
+	"Only what differs is changed, so the text of others at the same time stays."
+
+	| here there |
+	here := YDocument new.
+	(here getText: 'text') add: 'Hello world'.
+	there := YDocument fromUpdate: here asUpdate.
+	(here getText: 'text') changeTo: 'Hello big world'.
+	(there getText: 'text') changeTo: 'Hello world!'.
+	here applyUpdate: there asUpdate.
+	there applyUpdate: here asUpdate.
+	self assert: (here getText: 'text') string equals: 'Hello big world!'.
+	self assert: (there getText: 'text') string equals: 'Hello big world!'
+]
+
+{ #category : 'tests' }
+YTextTest >> testChangeToAnyText [
+
+	{
+		'abc'.
+		''.
+		'aaa'.
+		'aa'.
+		'aaaa'.
+		'baab'.
+		'bab'.
+		'xbabx'.
+		('x' , (Character value: 16r1F600) asString).
+		'x'.
+		'x' } do: [ :each |
+			text changeTo: each.
+			self assert: text string equals: each ]
+]
+
+{ #category : 'tests' }
+YTextTest >> testChangeToKeepsEmbeds [
+
+	text add: 'ab'.
+	text insert: { ('image' -> 'a.png') } asDictionary at: 2.
+	text
+		changeTo: 'xab';
+		changeTo: 'xab!'.
+	self assert: text size equals: 5.
+	self assert: text string equals: 'xab!'.
+	self assert: (text at: 3) isDictionary
+]
+
 { #category : 'tests - characters' }
 YTextTest >> testCharactersOfTwoUnits [
 	"Positions count characters, and the change that goes to JavaScript counts units."

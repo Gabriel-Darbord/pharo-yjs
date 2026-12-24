@@ -193,6 +193,25 @@ YText >> changeAtOnce: aBlock [
 	document ifNil: aBlock ifNotNil: [ self transact: aBlock ]
 ]
 
+{ #category : 'changing' }
+YText >> changeTo: aString [
+	"Make aString my text, and change only the part that is different: the cursors of others stay where they are, and what others write at the same time is kept. An object that is embedded stays if it is not in that part."
+
+	| indexes characters difference |
+	indexes := OrderedCollection new.
+	characters := WriteStream on: String new.
+	self asArray withIndexDo: [ :each :index |
+			each isCharacter ifTrue: [
+					indexes add: index.
+					characters nextPut: each ] ].
+	difference := YStringDifference from: characters contents to: aString.
+	self changeAtOnce: [
+			| place |
+			place := indexes at: difference start ifAbsent: [ self size + 1 ].
+			difference isAnythingRemoved ifTrue: [ self removeFrom: place to: (indexes at: difference end) ].
+			self insert: difference inserted at: place ]
+]
+
 { #category : 'private' }
 YText >> checkFrom: first to: last [
 
