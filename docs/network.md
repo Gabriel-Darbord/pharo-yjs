@@ -87,7 +87,9 @@ server accept: [ :request :name |
 The size of a document is the one after the change, as `asUpdate` writes it. A
 small message can make a document much larger, because a deletion in the middle
 of a text cuts it in pieces. A change that makes a document smaller is accepted,
-also when the document is too large.
+also when the document is too large. What is deleted does not count, unless the
+document of the server may keep it: because it does not collect, has a
+`collectFilter:`, or has a `YUndoManager`. Then all that a change deletes counts.
 
 A connection that asks for too much is closed, and the others go on. So is one
 that is too slow to read what it gets, and one that says nothing any more.

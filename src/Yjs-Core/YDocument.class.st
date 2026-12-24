@@ -499,6 +499,17 @@ YDocument >> load [
 	shouldLoad := true
 ]
 
+{ #category : 'testing' }
+YDocument >> mayKeepDeleted [
+	"Answer whether I may keep the content of something that is deleted from now on. A filter decides it for each item, and so does whoever hears of the end of a transaction, such as a YUndoManager."
+
+	| event |
+	(isCollecting not or: [ collectFilter isNotNil ]) ifTrue: [ ^ true ].
+	announcer ifNil: [ ^ false ].
+	event := YTransactionEnded document: self transaction: nil.
+	^ (announcer subscriptions subscriptionsHandling: event) isNotEmpty
+]
+
 { #category : 'accessing' }
 YDocument >> meta [
 

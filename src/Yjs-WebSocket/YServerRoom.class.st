@@ -63,13 +63,14 @@ YServerRoom >> checkSizeWith: anUpdate bytes: aByteArray [
 
 { #category : 'spreading' }
 YServerRoom >> checkedSizeAfter: aByteArray [
-	"Answer how large my document will be after the update. One that makes it smaller is welcome in any case."
+	"Answer how large my document will be at most after the update. One that makes it smaller is welcome in any case. The copy keeps all that my document has kept, and what the update deletes unless my document surely forgets it."
 
 	| copy next |
 	copy := YDocument new.
 	copy
-		isCollecting: document isCollecting;
+		isCollecting: false;
 		applyUpdate: document asUpdate;
+		isCollecting: document mayKeepDeleted not;
 		applyUpdate: aByteArray.
 	next := copy asUpdate size.
 	next > (server maximumDocumentSize max: size) ifTrue: [ YLimitError signal: 'The document is too large' ].

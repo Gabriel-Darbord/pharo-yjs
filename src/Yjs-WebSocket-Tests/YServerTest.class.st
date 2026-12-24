@@ -287,6 +287,60 @@ YServerTest >> testFullDocumentCanBeMadeSmaller [
 	self assert: client isConnected
 ]
 
+{ #category : 'tests - limits' }
+YServerTest >> testKeptContentCounts [
+	"What is deleted does not count, unless the document of the server keeps it for an undo or for a filter."
+
+	{
+		([ :document |  ] -> false).
+		([ :document | (YUndoManager on: (document getText: 'text')) trackedOrigins add: YServerConnection ] -> true).
+		([ :document | document collectFilter: [ :item | false ] ] -> true).
+		([ :document | document isCollecting: false ] -> true) } withIndexDo: [ :each :index |
+			| client document name refusal text |
+			server maximumDocumentSize: 134.
+			name := index printString.
+			document := server documentNamed: name.
+			each key value: document.
+			client := self unconnectedClientFor: name.
+			client document clientId: 7.
+			client whenRefusedDo: [ :event | refusal := event ].
+			client
+				connect;
+				waitUntilSynced.
+			text := self textOf: client.
+			text add: (String new: 100 withAll: $a).
+			self waitUntil: [ (document getText: 'text') size = 100 ].
+			client document transact: [
+					text
+						removeFrom: 1 to: 95;
+						add: (String new: 80 withAll: $b) ].
+			self waitUntil: [ refusal isNotNil or: [ (document getText: 'text') size = 85 ] ].
+			self assert: refusal isNotNil equals: each value.
+			self assert: document asUpdate size <= 134 ]
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testKeptContentOfAnEndedUndoCounts [
+	"The undo manager is gone, but the document still holds what was deleted."
+
+	| client document manager refusal text |
+	server maximumDocumentSize: 134.
+	document := server documentNamed: 'notes'.
+	document clientId: 7.
+	text := document getText: 'text'.
+	manager := YUndoManager on: text.
+	text
+		add: (String new: 100 withAll: $a);
+		removeFrom: 1 to: 90.
+	manager release.
+	self assert: document asUpdate size > 100.
+	client := self clientFor: 'notes'.
+	client whenRefusedDo: [ :event | refusal := event ].
+	(self textOf: client) add: (String new: 30 withAll: $b).
+	self waitUntil: [ refusal isNotNil or: [ text size = 40 ] ].
+	self assert: refusal code equals: 4413
+]
+
 { #category : 'tests - documents' }
 YServerTest >> testLateClientGetsAll [
 
