@@ -27,10 +27,10 @@ YTextTest >> deltaOf: aString [
 
 { #category : 'private' }
 YTextTest >> growthOf: aBlock [
-	"aBlock changes a text with so many letters, and answers a block. Answer how many times as much memory that block takes for 16000 letters as for 4000. It is about 4 when each letter costs the same, and 16 when each letter copies the whole text."
+	"aBlock changes a text with so many letters, and answers a block. Answer how many times as much memory that block takes for 8000 letters as for 2000. It is about 4 when each letter costs the same, and 16 when each letter copies the whole text."
 
 	| taken |
-	taken := #( 4000 16000 ) collect: [ :length |
+	taken := #( 2000 8000 ) collect: [ :length |
 			         | measured before |
 			         document := YDocument new.
 			         text := document getText: 'text'.
@@ -532,15 +532,13 @@ YTextTest >> testKeyThatJavaScriptLosesInFormatting [
 ]
 
 { #category : 'tests - long texts' }
-YTextTest >> testManyCutsInALongText [
-	"The second text gets a letter before each one of its second half, and so has them at the even places."
+YTextTest >> testManyInsertionsInALongText [
+	"The text gets a letter before each one of its second half, and so has them at the even places."
 
-	self assert: (self growthOfUpdateWith: [ :length | 1 to: length // 2 do: [ :index | text removeAt: index ] ]) < 5.
-	self assert: text size equals: 8000.
 	self assert:
-		(self growthOfUpdateWith: [ :length | length to: length // 2 by: -1 do: [ :index | text insert: 'b' at: index ] ]) < 5.
-	self assert: text size equals: 24001.
-	self assert: (text copyFrom: 7997 to: 8003) string equals: 'aaababa'
+		(self growthOfUpdateWith: [ :length | length to: length // 2 by: -1 do: [ :index | text insert: 'b' at: index ] ]) < 4.5.
+	self assert: text size equals: 12001.
+	self assert: (text copyFrom: 3997 to: 4003) string equals: 'aaababa'
 ]
 
 { #category : 'tests - structure' }
@@ -554,11 +552,26 @@ YTextTest >> testManyItems [
 ]
 
 { #category : 'tests - long texts' }
-YTextTest >> testManyLettersInOneTransaction [
-	"At the end of a transaction they become one item."
+YTextTest >> testManyRemovalsInALongText [
 
-	self assert: (self growthOf: [ :length | [ document transact: [ length timesRepeat: [ text add: 'b' ] ] ] ]) < 5.
-	self assert: text string equals: (String new: 16000 withAll: $a) , (String new: 16000 withAll: $b)
+	self assert: (self growthOfUpdateWith: [ :length | 1 to: length // 2 do: [ :index | text removeAt: index ] ]) < 4.5.
+	self assert: text size equals: 4000
+]
+
+{ #category : 'tests - long texts' }
+YTextTest >> testManyUpdatesInOneTransaction [
+	"At the end of the transaction the letters become one item. They come from another copy, because the search for the place of a letter goes back over all that were typed in the same transaction, in Yjs too."
+
+	| copy |
+	self assert: (self growthOf: [ :length |
+				 | updates |
+				 copy := YDocument fromUpdate: document asUpdate.
+				 updates := OrderedCollection new.
+				 document whenUpdatedDo: [ :event | updates add: event update ].
+				 length timesRepeat: [ text add: 'b' ].
+				 [ copy transact: [ updates do: [ :each | copy applyUpdate: each ] ] ] ]) < 4.5.
+	self assert: (copy getText: 'text') string equals: (String new: 8000 withAll: $a) , (String new: 8000 withAll: $b).
+	self assert: (self itemsOf: (copy getText: 'text')) equals: 1
 ]
 
 { #category : 'tests - structure' }

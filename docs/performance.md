@@ -44,6 +44,9 @@ node judge/traces.mjs
 
 - **Many small transactions.** Each one tells its observers and makes an update.
   Put changes that belong together in one `transact:`.
+- **Thousands of letters typed one by one in one transaction.** Each one looks
+  through all those before it, as in Yjs, because they become one piece only at the
+  end. Add them as one string.
 - **Indexes far apart in a long text.** The document remembers some places near
   the last changes. A jump to another place has to look for it.
 - **`string`, `asArray` and `do:`** go through the whole type. Use the events to
