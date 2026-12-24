@@ -25,7 +25,7 @@ YClientPeer class >> client: aClient webSocket: aWebSocket [
 YClientPeer >> beSynced [
 
 	super beSynced.
-	client noteSynced
+	self isServing ifTrue: [ client noteSynced ]
 ]
 
 { #category : 'running' }
@@ -37,9 +37,30 @@ YClientPeer >> close [
 ]
 
 { #category : 'receiving' }
+YClientPeer >> isServing [
+
+	^ document critical: [ client isServedBy: self ]
+]
+
+{ #category : 'receiving' }
 YClientPeer >> permissionDenied: aString [
 
-	client noteRefusal: nil reason: aString
+	self isServing ifTrue: [ client noteRefusal: nil reason: aString ]
+]
+
+{ #category : 'receiving' }
+YClientPeer >> receiveStates: aByteArray [
+
+	self whileServing: [ super receiveStates: aByteArray ]
+]
+
+{ #category : 'receiving' }
+YClientPeer >> receiveUpdate: aByteArray [
+	"The client may have been disconnected since the message came. Then its document stays as it is."
+
+	| update |
+	update := YUpdate fromBytes: aByteArray.
+	self whileServing: [ document apply: update origin: self ]
 ]
 
 { #category : 'running' }
@@ -68,4 +89,11 @@ YClientPeer >> setClient: aClient webSocket: aWebSocket [
 YClientPeer >> webSocket [
 
 	^ webSocket
+]
+
+{ #category : 'receiving' }
+YClientPeer >> whileServing: aBlock [
+	"Evaluate aBlock if I still serve the client, which cannot leave me in the meantime."
+
+	document critical: [ (client isServedBy: self) ifTrue: aBlock ]
 ]

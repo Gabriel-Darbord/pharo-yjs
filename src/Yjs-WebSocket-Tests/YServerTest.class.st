@@ -25,6 +25,16 @@ YServerTest >> clientFor: aString [
 	^ client
 ]
 
+{ #category : 'private' }
+YServerTest >> processesOf: aClient [
+	"Answer the processes that still work for the client."
+
+	^ Process allSubInstances select: [ :each |
+			  (each name beginsWith: 'Yjs client') and: [
+					  each isTerminated not and: [
+						  each suspendedContext isNotNil and: [ each suspendedContext stack anySatisfy: [ :context | context receiver == aClient ] ] ] ] ]
+]
+
 { #category : 'running' }
 YServerTest >> roomNamed: aString [
 
@@ -212,6 +222,25 @@ YServerTest >> testDeletionsThatMakeTheDocumentLarger [
 ]
 
 { #category : 'tests - documents' }
+YServerTest >> testDisconnectWhileStatusIsTold [
+	"Whoever hears of a status may disconnect the client at once. Then nothing of it goes on."
+
+	#( #connecting #connected ) do: [ :symbol |
+			| client heard |
+			heard := OrderedCollection new.
+			client := self unconnectedClientFor: 'notes'.
+			client whenStatusChangedDo: [ :event |
+					heard add: event status.
+					event status = symbol ifTrue: [ client disconnect ] ].
+			client connect.
+			self waitUntil: [ heard includes: #disconnected ].
+			self waitUntil: [ (self processesOf: client) isEmpty ].
+			self waitUntil: [ server names isEmpty ].
+			self assert: client status equals: #disconnected.
+			self assert: heard last equals: #disconnected ]
+]
+
+{ #category : 'tests - documents' }
 YServerTest >> testDocumentThatWaitsIsKept [
 	"Nothing can be read in it yet, but it is not empty."
 
@@ -359,6 +388,23 @@ YServerTest >> testNames [
 	{ 'a b'. 'a/b'. 'Zoé'. '50%' } do: [ :each |
 			(self textOf: (self clientFor: each)) add: each.
 			self waitUntil: [ ((server documentNamed: each) getText: 'text') string = each ] ]
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testNothingArrivesAfterRelease [
+	"The process of the connection has a message already, and waits for the document. Then the client goes."
+
+	| client document text |
+	client := self clientFor: 'notes'.
+	document := client document.
+	text := self textOf: client.
+	document critical: [
+			((server documentNamed: 'notes') getText: 'text') add: 'late'.
+			500 milliSeconds wait.
+			client release ].
+	200 milliSeconds wait.
+	self assert: client status equals: #disconnected.
+	self assertEmpty: text
 ]
 
 { #category : 'tests - limits' }

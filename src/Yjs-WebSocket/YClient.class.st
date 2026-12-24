@@ -77,17 +77,15 @@ YClient >> breakConnection [
 YClient >> connect [
 	"Connect in a process of mine, and again whenever the connection ends."
 
-	| current |
-	shouldConnect ifTrue: [ ^ self ].
-	shouldConnect := true.
-	attempts := 0.
-	current := turn := turn + 1.
-	awareness localState ifNil: [ awareness localState: OrderedDictionary new ].
-	[ self run: current ] forkAt: Processor lowIOPriority named: 'Yjs client'.
-	ticker := [
-		          [
-			          3 seconds wait.
-			          awareness refresh ] repeat ] forkAt: Processor userSchedulingPriority named: 'Yjs client awareness'
+	document critical: [
+			| current |
+			shouldConnect ifTrue: [ ^ self ].
+			shouldConnect := true.
+			attempts := 0.
+			current := turn := turn + 1.
+			ticker := [ self tick: current ] forkAt: Processor userSchedulingPriority named: 'Yjs client awareness'.
+			awareness localState ifNil: [ awareness localState: OrderedDictionary new ].
+			[ self run: current ] forkAt: Processor lowIOPriority named: 'Yjs client' ]
 ]
 
 { #category : 'running' }
@@ -97,8 +95,7 @@ YClient >> disconnect [
 	document critical: [
 			| last |
 			shouldConnect ifFalse: [ ^ self ].
-			shouldConnect := false.
-			ticker terminate.
+			self stopConnecting.
 			last := peer.
 			self noteEnd.
 			last ifNotNil: [ last close ] ]
@@ -135,6 +132,13 @@ YClient >> isCurrent: anInteger [
 	"Answer whether the process of this turn is to go on. Each `connect` begins a turn, and the process of the one before may need a moment to end."
 
 	^ shouldConnect and: [ turn = anInteger ]
+]
+
+{ #category : 'testing' }
+YClient >> isServedBy: aPeer [
+	"Answer whether aPeer is the end of my present connection. One that I have left may still have a message in its hands."
+
+	^ peer == aPeer
 ]
 
 { #category : 'accessing' }
@@ -192,13 +196,13 @@ YClient >> noteEnd [
 ]
 
 { #category : 'private' }
-YClient >> noteEndOf: aWebSocketOrNil [
+YClient >> noteEndOf: aWebSocketOrNil at: anInteger [
+	"The connection of this turn is over. Whoever hears of it may disconnect me, or connect me anew: then the rest is for the next turn."
 
 	self noteEnd.
 	aWebSocketOrNil ifNil: [ ^ self ].
-	(shouldConnect and: [ aWebSocketOrNil closeCode between: 4400 and: 4499 ]) ifFalse: [ ^ self ].
-	shouldConnect := false.
-	ticker terminate.
+	((self isCurrent: anInteger) and: [ aWebSocketOrNil closeCode between: 4400 and: 4499 ]) ifFalse: [ ^ self ].
+	self stopConnecting.
 	self noteRefusal: aWebSocketOrNil closeCode reason: aWebSocketOrNil closeReason
 ]
 
@@ -259,8 +263,7 @@ YClient >> release [
 { #category : 'private' }
 YClient >> run: anInteger [
 
-	[ self isCurrent: anInteger ] whileTrue: [
-			self beStatus: #connecting.
+	[ self tellConnecting: anInteger ] whileTrue: [
 			self runConnection: anInteger.
 			(self isCurrent: anInteger) ifTrue: [
 					attempts := attempts + 1.
@@ -280,7 +283,7 @@ YClient >> runConnection: anInteger [
 		mine run ]
 		on: Error
 		do: [ :error | (self isCurrent: anInteger) ifTrue: [ lastError := error ] ].
-	document critical: [ (self isCurrent: anInteger) ifTrue: [ self noteEndOf: webSocket ] ]
+	document critical: [ (self isCurrent: anInteger) ifTrue: [ self noteEndOf: webSocket at: anInteger ] ]
 ]
 
 { #category : 'private' }
@@ -321,6 +324,14 @@ YClient >> status [
 	^ status
 ]
 
+{ #category : 'private' }
+YClient >> stopConnecting [
+	"The ticker may be the one who disconnects me, when it finds that somebody is gone. Then it ends by itself."
+
+	shouldConnect := false.
+	ticker == Processor activeProcess ifFalse: [ ticker terminate ]
+]
+
 { #category : 'events' }
 YClient >> stopTelling: anObject [
 	"End the subscriptions of anObject."
@@ -333,12 +344,29 @@ YClient >> take: aPeer at: anInteger [
 	"Talk to this peer from now on, and answer true. When I was disconnected in the meantime, answer false."
 
 	^ document critical: [
-			  | isWanted |
-			  isWanted := self isCurrent: anInteger.
-			  isWanted ifTrue: [
+			  (self isCurrent: anInteger) and: [
 					  peer := aPeer.
-					  self beStatus: #connected ].
-			  isWanted ]
+					  self beStatus: #connected.
+					  self isCurrent: anInteger ] ]
+]
+
+{ #category : 'private' }
+YClient >> tellConnecting: anInteger [
+	"Answer whether this turn is still to go on. Whoever hears that I connect may disconnect me."
+
+	^ document critical: [
+			  (self isCurrent: anInteger) and: [
+					  self beStatus: #connecting.
+					  self isCurrent: anInteger ] ]
+]
+
+{ #category : 'private' }
+YClient >> tick: anInteger [
+	"The others see from my state that I am still here, and I see from theirs who is not."
+
+	[
+		3 seconds wait.
+		self isCurrent: anInteger ] whileTrue: [ awareness refresh ]
 ]
 
 { #category : 'accessing' }
