@@ -94,13 +94,14 @@ YClient >> connect [
 YClient >> disconnect [
 	"End the connection and do not begin it again. The process that serves it takes leave of the server by itself, and what it still reads is not for me any more."
 
-	| last |
-	shouldConnect ifFalse: [ ^ self ].
-	shouldConnect := false.
-	ticker terminate.
-	last := peer.
-	self noteEnd.
-	last ifNotNil: [ last close ]
+	document critical: [
+			| last |
+			shouldConnect ifFalse: [ ^ self ].
+			shouldConnect := false.
+			ticker terminate.
+			last := peer.
+			self noteEnd.
+			last ifNotNil: [ last close ] ]
 ]
 
 { #category : 'accessing' }
@@ -270,17 +271,16 @@ YClient >> run: anInteger [
 YClient >> runConnection: anInteger [
 	"Serve one connection until it ends. I may have been disconnected while it began: then it is no longer wanted."
 
-	| webSocket |
+	| webSocket mine |
 	lastError := nil.
 	[
 		webSocket := self openWebSocket.
-		(self isCurrent: anInteger) ifFalse: [ ^ webSocket refuseWith: 1000 reason: '' ].
-		peer := YClientPeer client: self webSocket: webSocket.
-		self beStatus: #connected.
-		peer run ]
+		mine := YClientPeer client: self webSocket: webSocket.
+		(self take: mine at: anInteger) ifFalse: [ ^ webSocket refuseWith: 1000 reason: '' ].
+		mine run ]
 		on: Error
 		do: [ :error | (self isCurrent: anInteger) ifTrue: [ lastError := error ] ].
-	(self isCurrent: anInteger) ifTrue: [ self noteEndOf: webSocket ]
+	document critical: [ (self isCurrent: anInteger) ifTrue: [ self noteEndOf: webSocket ] ]
 ]
 
 { #category : 'private' }
@@ -293,11 +293,14 @@ YClient >> send: anUpdatedEvent [
 
 { #category : 'private' }
 YClient >> sendStates: anAwarenessEvent [
+	"What the server told is not sent back to it, but for my own state: when it says that I am gone, I answer that I am not."
 
-	| current |
+	| current told |
 	current := peer.
-	(current isNil or: [ current == anAwarenessEvent origin or: [ self == anAwarenessEvent origin ] ]) ifFalse: [
-		current sendStatesOf: anAwarenessEvent clients ]
+	(current isNil or: [ self == anAwarenessEvent origin ]) ifTrue: [ ^ self ].
+	told := anAwarenessEvent clients.
+	current == anAwarenessEvent origin ifTrue: [ told := told select: [ :each | each = awareness clientId ] ].
+	told ifNotEmpty: [ current sendStatesOf: told ]
 ]
 
 { #category : 'initialization' }
@@ -323,6 +326,19 @@ YClient >> stopTelling: anObject [
 	"End the subscriptions of anObject."
 
 	announcer unsubscribe: anObject
+]
+
+{ #category : 'private' }
+YClient >> take: aPeer at: anInteger [
+	"Talk to this peer from now on, and answer true. When I was disconnected in the meantime, answer false."
+
+	^ document critical: [
+			  | isWanted |
+			  isWanted := self isCurrent: anInteger.
+			  isWanted ifTrue: [
+					  peer := aPeer.
+					  self beStatus: #connected ].
+			  isWanted ]
 ]
 
 { #category : 'accessing' }

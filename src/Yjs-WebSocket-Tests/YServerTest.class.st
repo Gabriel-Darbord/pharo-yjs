@@ -150,6 +150,20 @@ YServerTest >> testChangesWithoutConnection [
 	self waitUntil: [ (self textOf: here) string = '1ab2' and: [ (self textOf: there) string = '1ab2' ] ]
 ]
 
+{ #category : 'tests - awareness' }
+YServerTest >> testClientThatIsNotGone [
+	"When the server says by mistake that a client is gone, the client answers at once."
+
+	| here there room |
+	here := self clientFor: 'notes'.
+	there := self clientFor: 'notes'.
+	room := self roomNamed: 'notes'.
+	self waitUntil: [ (there awareness stateOf: here awareness clientId) isNotNil ].
+	room awareness removeAll: { here awareness clientId } origin: nil.
+	self waitUntil: [ (room awareness stateOf: here awareness clientId) isNotNil ].
+	self waitUntil: [ (there awareness stateOf: here awareness clientId) isNotNil ]
+]
+
 { #category : 'tests - documents' }
 YServerTest >> testConnectAgainAtOnce [
 	"The process of the first connection ends, and only the second one goes on."
