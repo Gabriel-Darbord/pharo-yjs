@@ -32,6 +32,12 @@ Yjs has two events that are left out here, `beforeAllTransactions` and
 The folder `judge` has a program for Node that runs Yjs and does what Pharo tells
 it. Its packages are pinned by `package-lock.json`.
 
+Use Node 24, or Node 22 from 22.15 on. In a rare case, `mergeUpdates` of Yjs
+sorts parts whose order it does not define, and later versions of Node sort them
+in another way. The same Yjs then writes other bytes. They are as valid, but a
+comparison byte by byte needs one of them, and Pharo writes those of Node 24. The
+judge does not start with a Node that sorts in another way.
+
 ```sh
 cd judge
 npm ci

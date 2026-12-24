@@ -97,7 +97,7 @@ YUpdateMerger >> skipKnownIn: aCursor [
 
 { #category : 'sorting' }
 YUpdateMerger >> sortCursors [
-	"Put the cursor with the highest client first, and among those the one with the lowest clock. Garbage and an item can have the same clock, and then the order tells which of them is taken. JavaScript leaves it open what happens then. I do what the sort of V8 does with a short list: take the run at the beginning, and insert the others one by one."
+	"Put the cursor with the highest client first, and among those the one with the lowest clock. Garbage and an item can have the same clock, and then the order tells which of them is taken. JavaScript leaves it open what happens then. I do what the sort of V8 does with a short list, up to the one in Node 24, and not what later ones do: take the run at the beginning, and insert the others one by one."
 
 	| run |
 	run := self sortedRun.

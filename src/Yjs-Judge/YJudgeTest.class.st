@@ -106,6 +106,13 @@ YJudgeTest >> testLostUpdateIsCaught [
 ]
 
 { #category : 'tests' }
+YJudgeTest >> testMergeOfGarbageAndItems [
+	"This program merges updates where one has garbage and another one items at the same clock. Which of them is taken depends on how JavaScript sorts, see docs/checks.md."
+
+	self assertEmpty: (YJudgeProgram runFrom: 8017809 to: 8017809 on: judge)
+]
+
+{ #category : 'tests' }
 YJudgeTest >> testPrograms [
 	"The seeds of the programs that made a difference are in the message of the failure."
 

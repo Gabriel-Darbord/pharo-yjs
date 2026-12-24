@@ -20,6 +20,15 @@ registerHooks({
     : next(name, context)
 })
 
+// Y.mergeUpdates sorts with a comparison that says "before" in both directions when garbage and an item
+// have the same clock. The order then depends on the sort of V8, and Pharo does what V8 does up to Node 24.
+// Later ones give other bytes, which would look like a mistake of Pharo.
+const sorted = [0, 1, 2].sort((a, b) => a % 2 === b % 2 ? 0 : -1)
+if (sorted.join() !== '2,1,0') {
+  console.error(`Yjs writes other bytes with Node ${process.version}. Use Node 22 (from 22.15 on) or 24.`)
+  process.exit(1)
+}
+
 const base64 = array => Buffer.from(array).toString('base64')
 
 const commands = {
