@@ -344,6 +344,25 @@ YArrayTest >> testRemoveWhileEnumerating [
 	self assert: list asArray equals: #( 1 3 5 7 9 )
 ]
 
+{ #category : 'tests' }
+YArrayTest >> testSameThingTwice [
+	"A shared type or a document stands in one place only. When it is given twice, nothing is added."
+
+	{
+		YMap new.
+		YDocument new } do: [ :each |
+			| array |
+			array := YDocument new getArray: 'array'.
+			self
+				should: [
+						array addAll: {
+								1.
+								each.
+								each } ]
+				raise: YError.
+			self assertEmpty: array ]
+]
+
 { #category : 'tests - one document' }
 YArrayTest >> testSizeWithinATransaction [
 

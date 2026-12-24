@@ -112,7 +112,8 @@ export class Copy {
   state () {
     return {
       content: JSON.stringify(this.roots.map(encode)),
-      xml: this.roots[3].toString(),
+      // A formatting value is taken apart in units. Half an emoji becomes U+FFFD, as in any UTF-8 file.
+      xml: this.roots[3].toString().toWellFormed(),
       vector: this.vector(),
       snapshot: base64(Y.encodeSnapshot(Y.snapshot(this.doc))),
       snapshotV2: base64(Y.encodeSnapshotV2(Y.snapshot(this.doc))),

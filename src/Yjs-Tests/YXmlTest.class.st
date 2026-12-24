@@ -110,6 +110,20 @@ YXmlTest >> testFormat [
 ]
 
 { #category : 'tests' }
+YXmlTest >> testFormatWithManyParts [
+	"JavaScript takes a string and an array apart, and sorts the positions as texts."
+
+	| text |
+	text := document getXmlText: 'text'.
+	text insert: 'q' at: 1 attributes: { ('b' -> 'abcdefghijkl') } asDictionary.
+	self assert: text string equals: '<b 0="a" 1="b" 10="k" 11="l" 2="c" 3="d" 4="e" 5="f" 6="g" 7="h" 8="i" 9="j">q</b>'.
+	text format: { ('b' -> (1 to: 11)) } asDictionary from: 1 to: 1.
+	self assert: text string equals: '<b 0="1" 1="2" 10="11" 2="3" 3="4" 4="5" 5="6" 6="7" 7="8" 8="9" 9="10">q</b>'.
+	text format: { ('b' -> self robot) } asDictionary from: 1 to: 1.
+	self assert: text string equals: ('<b 0="{1}" 1="{1}">q</b>' format: { (Character value: 16rFFFD) asString })
+]
+
+{ #category : 'tests' }
 YXmlTest >> testHook [
 
 	| hook copy |
@@ -146,6 +160,23 @@ YXmlTest >> testInsertAfter [
 			deepFirst.
 			deepSecond }.
 	self should: [ (YXmlElement named: 'p') insertAll: { YXmlText new } after: deepFirst ] raise: NotFound
+]
+
+{ #category : 'tests' }
+YXmlTest >> testOrderOfAttributes [
+	"JavaScript compares units, and the first unit of an emoji is less than U+FFFD."
+
+	| last element |
+	last := (Character value: 16rFFFD) asString.
+	element := fragment add: (YXmlElement named: 'p').
+	{
+		last.
+		self robot.
+		'a'.
+		'Z' } do: [ :each | element attributeAt: each put: '' ].
+	self assert: element string equals: ('<p Z="" a="" {1}="" {2}=""></p>' format: {
+				 self robot.
+				 last })
 ]
 
 { #category : 'tests' }

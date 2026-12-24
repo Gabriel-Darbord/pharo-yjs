@@ -54,9 +54,13 @@ stores them:
 Merging without a document does not remove what was deleted. A document does it,
 so load the update in one and write it again to make it as small as possible.
 
-`YUpdateObfuscator` replaces everything that can be read by something else of the
-same size. Use it to send a document with a problem to somebody who should not
-read it.
+`YUpdateObfuscator` replaces the texts and the values by something else of the
+same structure. Use it to send a document with a problem to somebody who should
+not read it. As in Yjs, some things stay as they are, so look at them first:
+
+- the names of the root types, such as `text` in `getText: 'text'`;
+- the numbers of the clients;
+- how much each client wrote and deleted, and where.
 
 ## Bytes from strangers
 
@@ -71,3 +75,4 @@ Few bytes can ask for much. These limits give a `YLimitError`:
 
 Handle `YError` to catch both. An update that waits for another one is kept in
 the document until that one comes, and is part of what the document writes.
+`document waitingUpdate` answers only what waits, or `nil`.

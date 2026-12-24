@@ -21,7 +21,7 @@ Class {
 { #category : 'instance creation' }
 YXmlHook class >> named: aString [
 
-	^ self new setHookName: aString
+	^ self new setHookName: (YValue keyFrom: aString)
 ]
 
 { #category : 'reading' }

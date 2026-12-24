@@ -11,9 +11,9 @@ becomes what. What Pharo reads from Yjs, it writes back as the same bytes.
 | `nil` | `null` | `nil` |
 | `YUndefined default` | `undefined` | `YUndefined default` |
 | `true`, `false` | `true`, `false` | the same |
-| an integer up to 2^53 | a number | an integer |
+| an integer below 2^53 | a number | an integer |
 | a `Float` | a number | a `Float`, or an integer when it has no fraction |
-| an integer beyond 2^53, up to 64 bits | a `BigInt` | an integer |
+| an integer from 2^53 on, up to 64 bits | a `BigInt` | an integer |
 | `YBigInt value: 5` | `5n` | a `YBigInt` |
 | a `String`, a `Symbol` | a string | a `String` |
 | a `ByteArray` | a `Uint8Array` | a `ByteArray` |
@@ -33,9 +33,14 @@ More about numbers: JavaScript has one kind of number, so `2.0` and `2` are the
 same there, and Pharo reads `2`. Only `-0.0` stays a `Float`. Infinity and `NaN`
 can be stored.
 
+The largest integer that is a number is 2^53 - 1, `Number.MAX_SAFE_INTEGER` in
+JavaScript. The limit is the same for negative integers.
+
 More about dictionaries: JavaScript puts keys that look like an index first, in
 the order of the numbers. This library does the same, or the bytes would be
-different.
+different. The key `__proto__` is refused, because an object in JavaScript loses
+it. When it comes in an update, it is left out, as Yjs does. In a formatting or an
+embedded object, Yjs keeps it, and so does this library.
 
 **Formatting and embedded objects** travel as JSON. There, `undefined`, bytes,
 `BigInt`, `NaN` and infinity are refused, because JSON would change them.
@@ -73,4 +78,7 @@ Some signs that look like one are several characters, also in Pharo: a flag, or
 an emoji with a colour of the skin. They are counted as Pharo counts them.
 
 JavaScript can cut an emoji in the middle, and then half of it is in the
-document. Yjs writes the sign � for each half, and so does this library.
+document. Yjs writes the sign � for each half, and so does this library. In Pharo no index
+is inside a character, so the `delta` of an event says that the emoji was deleted,
+and that two � were inserted. Applied to the old text, it always gives the new
+one. `unitDelta` is as in Yjs, and says nothing about the emoji.

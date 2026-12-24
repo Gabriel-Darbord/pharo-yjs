@@ -114,7 +114,9 @@ YDocumentTest >> testErrorInTransactionKeepsWhatWasDone [
 				document transact: [
 						list add: 1.
 						self error: 'stop' ] ]
-		raise: Error.
+		raise: Error
+		whoseDescriptionIncludes: 'stop'
+		description: 'The error of the block'.
 	list add: 2.
 	self assert: list asArray equals: #( 1 2 )
 ]
@@ -137,6 +139,55 @@ YDocumentTest >> testLoadedAndSynced [
 	self deny: document isSynced.
 	self assert: loads equals: 1.
 	self assert: syncs asArray equals: #( true false )
+]
+
+{ #category : 'tests' }
+YDocumentTest >> testNamesAreCopied [
+	"Who changes the string of a name later does not rename what has the name."
+
+	| document name |
+	document := YDocument new.
+	#( getArray: rootNamed: ) with: #( 'list' 'other' ) do: [ :selector :each |
+			| root |
+			name := each copy.
+			root := document perform: selector with: name.
+			name at: 1 put: $X.
+			self assert: root name equals: each.
+			self assert: (document rootNamed: each) identicalTo: root ].
+	self assert: document roots keys asArray equals: #( 'list' 'other' ).
+	name := 'guid' copy.
+	document guid: name.
+	name at: 1 put: $X.
+	self assert: document guid equals: 'guid'
+]
+
+{ #category : 'tests' }
+YDocumentTest >> testNamesAreStrings [
+
+	| document map text element |
+	document := YDocument new.
+	map := document getMap: 'map'.
+	text := document getText: 'text'.
+	element := (document getXmlFragment: 'xml') add: (YXmlElement named: 'p').
+	{
+		12.
+		nil.
+		$a.
+		#( 'a' ) } do: [ :each |
+			{
+				[ document getText: each ].
+				[ document rootNamed: each ].
+				[ document guid: each ].
+				[ map at: each put: 1 ].
+				[ text attributeAt: each put: 1 ].
+				[ element attributeAt: each put: 1 ].
+				[ (YXmlElement named: 'q') attributeAt: each put: 1 ].
+				[ YXmlElement named: each ].
+				[ YXmlHook named: each ] } do: [ :block | self should: block raise: YValueError ] ].
+	self assert: document roots size equals: 3.
+	self assertEmpty: map.
+	self assertEmpty: text.
+	self assertEmpty: element attributes
 ]
 
 { #category : 'tests' }

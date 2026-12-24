@@ -49,6 +49,12 @@ YContentString >> copyUnitsTo: aString after: position [
 ]
 
 { #category : 'testing' }
+YContentString >> cutsPairAt: anInteger [
+
+	^ YUtf16 isHigh: (buffer at: anInteger) asInteger
+]
+
+{ #category : 'testing' }
 YContentString >> hasPairs [
 
 	^ self characterLength < length
@@ -148,7 +154,7 @@ YContentString >> splitAt: anInteger [
 	| rest replacement |
 	rest := buffer copyFrom: anInteger + 1 to: length.
 	length := anInteger.
-	(YUtf16 isHigh: (buffer at: anInteger) asInteger) ifTrue: [
+	(self cutsPairAt: anInteger) ifTrue: [
 			replacement := Character value: YUtf16 replacementCode.
 			buffer at: anInteger put: replacement.
 			rest at: 1 put: replacement ].

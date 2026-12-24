@@ -14,6 +14,15 @@ Class {
 }
 
 { #category : 'private' }
+YXmlText >> elementsOf: aValue [
+
+	aValue isString ifTrue: [ ^ (YUtf16 unitsFrom: aValue) asArray collect: [ :each | YUtf16 unitsFrom: each asString ] ].
+	^ (aValue isCollection and: [ aValue isSequenceable ])
+		  ifTrue: [ aValue asArray ]
+		  ifFalse: [ #(  ) ]
+]
+
+{ #category : 'private' }
 YXmlText >> openTag: aString attributes: aValue on: aStream [
 
 	aStream
@@ -22,7 +31,7 @@ YXmlText >> openTag: aString attributes: aValue on: aStream [
 	(self tagAttributesOf: aValue) do: [ :each |
 			aStream
 				space;
-				nextPutAll: each key asString;
+				nextPutAll: each key;
 				nextPutAll: '="';
 				nextPutAll: (YValue textOf: each value);
 				nextPut: $" ].
@@ -36,7 +45,7 @@ YXmlText >> string [
 	^ String streamContents: [ :stream |
 			  self readable visiblePartsDo: [ :element :given |
 					  | tags |
-					  tags := given associations sort: [ :a :b | a key < b key ].
+					  tags := given associations sort: [ :a :b | YUtf16 is: a key before: b key ].
 					  tags do: [ :each | self openTag: each key attributes: each value on: stream ].
 					  stream nextPutAll: (YValue textOf: element).
 					  tags reverseDo: [ :each |
@@ -48,10 +57,11 @@ YXmlText >> string [
 
 { #category : 'private' }
 YXmlText >> tagAttributesOf: aValue [
-	"JavaScript goes through a string and an array as through an object whose keys are the positions from 0."
+	"JavaScript goes through a string and an array as through an object whose keys are the positions from 0. It sorts all keys as texts, so 10 comes before 2. The elements of a string are its units, and half of a pair is written as U+FFFD."
 
-	aValue isDictionary ifTrue: [ ^ aValue associations sort: [ :a :b | a key < b key ] ].
-	aValue isArray ifTrue: [ ^ aValue collectWithIndex: [ :each :index | index - 1 -> each ] ].
-	aValue isString ifFalse: [ ^ #(  ) ].
-	^ aValue asArray collectWithIndex: [ :each :index | index - 1 -> each asString ]
+	| attributes |
+	attributes := aValue isDictionary
+		              ifTrue: [ aValue associations ]
+		              ifFalse: [ (self elementsOf: aValue) collectWithIndex: [ :each :index | (index - 1) printString -> each ] ].
+	^ attributes sort: [ :a :b | YUtf16 is: a key before: b key ]
 ]

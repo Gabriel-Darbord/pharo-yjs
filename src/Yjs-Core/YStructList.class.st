@@ -256,6 +256,18 @@ YStructList >> structsFrom: start length: length in: aTransaction do: aBlock [
 		index <= size and: [ (structs at: index) clock < end ] ] whileTrue
 ]
 
+{ #category : 'enumerating' }
+YStructList >> structsFrom: start to: end do: aBlock [
+	"Evaluate aBlock with the structs that hold the elements from the clock start up to the one before end, as far as they are here. None is cut."
+
+	| index |
+	start < self endClock ifFalse: [ ^ self ].
+	index := self indexOf: start.
+	[ index <= size and: [ (structs at: index) clock < end ] ] whileTrue: [
+			aBlock value: (structs at: index).
+			index := index + 1 ]
+]
+
 { #category : 'writing' }
 YStructList >> writeOn: anEncoder client: aClient since: aClock [
 	"Write the elements from aClock on. The first struct may be written in part."

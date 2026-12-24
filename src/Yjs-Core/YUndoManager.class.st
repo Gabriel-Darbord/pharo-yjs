@@ -12,7 +12,7 @@ manager undo.
 text string. ""'theirs '""
 ```
 
-I follow the transactions whose origin is one of `trackedOrigins`, or an instance of a class that is one. At first these are nil, which is a transaction that names no origin, and I myself.
+I follow the transactions whose origin is one of `trackedOrigins`, or an instance of a class that is one. At first these are nil, which is a transaction that names no origin, and I myself. Two strings or two numbers that are equal are the same origin. Of anything else only the object itself is, so that two users who look the same stay two.
 
 Changes that follow each other within `captureTimeout` milliseconds are one step. Send stopCapturing to begin a new one. What a step needs is kept in the document until the step is forgotten.
 
@@ -274,7 +274,10 @@ YUndoManager >> initialize [
 	scope := OrderedCollection new.
 	undoSteps := OrderedCollection new.
 	redoSteps := OrderedCollection new.
-	trackedOrigins := Set with: nil with: self.
+	trackedOrigins := self newOrigins.
+	trackedOrigins
+		add: nil;
+		add: self.
 	captureTimeout := 500.
 	clock := [ Time millisecondClockValue ].
 	captureFilter := [ :transaction | true ].
@@ -318,6 +321,19 @@ YUndoManager >> itemsInsertedBy: aStep in: aTransaction [
 								        ifFalse: [ found ] ] ].
 			(item isItem and: [ item isDeleted not and: [ self isInScope: item ] ]) ifTrue: [ items add: item ] ].
 	^ items
+]
+
+{ #category : 'private' }
+YUndoManager >> newOrigins [
+	"Answer a set that compares as the one of JavaScript: strings and numbers by value, and all other objects by identity. Two users who are told by equal dictionaries are two origins."
+
+	^ PluggableSet new
+		  equalBlock: [ :a :b | a == b or: [ (a isString or: [ a isNumber ]) and: [ a = b ] ] ];
+		  hashBlock: [ :each |
+				  (each isString or: [ each isNumber ])
+					  ifTrue: [ each hash ]
+					  ifFalse: [ each identityHash ] ];
+		  yourself
 ]
 
 { #category : 'undoing' }
@@ -394,7 +410,7 @@ YUndoManager >> tell: anEventClass step: aStep action: aSymbol transaction: aTra
 
 { #category : 'accessing' }
 YUndoManager >> trackedOrigins [
-	"Answer the origins that I follow. Add yours, or a class for all its instances."
+	"Answer the origins that I follow. Add yours, or a class for all its instances. A string or a number stands for every one that is equal, another object only for itself."
 
 	^ trackedOrigins
 ]

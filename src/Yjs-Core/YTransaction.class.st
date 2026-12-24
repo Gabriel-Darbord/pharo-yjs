@@ -25,7 +25,8 @@ Class {
 		'removedDocuments',
 		'loadedDocuments',
 		'needsFormattingCleanup',
-		'isOver'
+		'isOver',
+		'cutPairs'
 	],
 	#category : 'Yjs-Core-Document',
 	#package : 'Yjs-Core',
@@ -119,12 +120,13 @@ YTransaction >> collectGarbageIn: aDeleteSet [
 
 { #category : 'deleting' }
 YTransaction >> delete: aDeleteSet [
-	"Delete the elements of the set. Answer a set of those that are not in the document yet."
+	"Delete the elements of the set. Answer a set of those that are not in the document yet.
+	A stranger may name the same elements over and over, so the ranges are joined first."
 
 	| early store |
 	early := YDeleteSet new.
 	store := document store.
-	aDeleteSet clientsAndRangesDo: [ :client :ranges |
+	(YDeleteSet merge: { aDeleteSet }) clientsAndRangesDo: [ :client :ranges |
 			| list known |
 			list := store listOf: client.
 			known := store clockOf: client.
@@ -182,6 +184,13 @@ YTransaction >> hasChanges [
 	deleteSet isEmpty ifFalse: [ ^ true ].
 	afterState clientsAndClocksDo: [ :client :clock | (beforeState clockOf: client) = clock ifFalse: [ ^ true ] ].
 	^ false
+]
+
+{ #category : 'testing' }
+YTransaction >> hasCutPairAt: aClock of: aClient [
+	"Answer whether I cut a character in two in front of this element."
+
+	^ cutPairs isNotNil and: [ cutPairs includes: (YId client: aClient clock: aClock) ]
 ]
 
 { #category : 'accessing' }
@@ -286,6 +295,14 @@ YTransaction >> noteChange: aString of: aType [
 	item := aType item.
 	(item isNil or: [ item isDeleted not and: [ (self adds: item) not ] ]) ifTrue: [
 		(changes at: aType ifAbsentPut: [ YChange new ]) add: aString ]
+]
+
+{ #category : 'noting' }
+YTransaction >> noteCutPairAt: anId [
+	"A character of two units was cut in two, and anId names its second half. Observers count it as the one character that it was."
+
+	cutPairs ifNil: [ cutPairs := Set new ].
+	cutPairs add: anId
 ]
 
 { #category : 'noting' }

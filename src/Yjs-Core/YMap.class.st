@@ -114,7 +114,7 @@ YMap >> at: aString ifPresent: aBlock ifAbsent: absentBlock [
 YMap >> at: aString put: anObject [
 
 	| key content |
-	key := self checkedKey: aString.
+	key := YValue keyFrom: aString.
 	content := YContent for: anObject.
 	pending ifNotNil: [ ^ pending at: key put: anObject ].
 	self transact: [ :transaction | self putContent: content at: key in: transaction ].
@@ -132,13 +132,6 @@ YMap >> at: aString update: aBlock [
 YMap >> at: aString update: updateBlock initial: initialBlock [
 
 	^ self at: aString put: (self at: aString ifPresent: updateBlock ifAbsent: initialBlock)
-]
-
-{ #category : 'private' }
-YMap >> checkedKey: aString [
-
-	aString isString ifFalse: [ YValueError signal: 'A key must be a string' ].
-	^ YValue from: aString
 ]
 
 { #category : 'enumerating' }

@@ -239,7 +239,11 @@ YMapTest >> testObserverThatFails [
 	map whenChangedDo: [ :event | self error: 'Failure' ].
 	#( 'y' 'z' ) do: [ :key |
 			updated := false.
-			self should: [ map at: key put: 1 ] raise: Error.
+			self
+				should: [ map at: key put: 1 ]
+				raise: Error
+				whoseDescriptionIncludes: 'Failure'
+				description: 'The error of the observer'.
 			self assert: updated.
 			self assert: (map at: key) equals: 1 ]
 ]
@@ -425,4 +429,28 @@ YMapTest >> testValueInTheObserver [
 	maps second at: 'stuff' put: 3.
 	self assertAllSame.
 	self assert: values asArray equals: #( 2 3 )
+]
+
+{ #category : 'tests' }
+YMapTest >> testValueWithoutElements [
+	"A strange program can store a formatting mark at a key. JavaScript reads `undefined` there, and so does Pharo."
+
+	| update |
+	update := #[ 1 1 7 0 38 1 1 109 1 107 1 98 4 116 114 117 101 0 ].
+	#( applyUpdate: applyUpdateV2: )
+		with: {
+				update.
+				(YUpdate version2Of: update) }
+		do: [ :selector :bytes |
+				| values |
+				values := YDocument new
+					          clientId: 1;
+					          getMap: 'm'.
+				values at: 'k' put: 42.
+				values document perform: selector with: bytes.
+				self assert: (values at: 'k') equals: YUndefined default.
+				self assert: values asDictionary associations equals: { ('k' -> YUndefined default) }.
+				self
+					assert: values document asUpdate
+					equals: #[ 2 1 7 0 38 1 1 109 1 107 1 98 4 116 114 117 101 1 1 0 33 1 1 109 1 107 1 1 1 1 0 1 ] ]
 ]

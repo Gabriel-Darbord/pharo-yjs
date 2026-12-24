@@ -98,6 +98,12 @@ YContentDocument >> setDocument: aDocument options: aDictionary [
 ]
 
 { #category : 'accessing' }
+YContentDocument >> singleton [
+
+	^ document
+]
+
+{ #category : 'accessing' }
 YContentDocument >> values [
 
 	^ { document }

@@ -471,6 +471,7 @@ YItem >> splitAt: anInteger in: aTransaction [
 	"Keep my first anInteger elements, and answer an item with the others."
 
 	| rest |
+	(content cutsPairAt: anInteger) ifTrue: [ aTransaction noteCutPairAt: (YId client: client clock: clock + anInteger) ].
 	rest := self class
 		        client: client
 		        clock: clock + anInteger

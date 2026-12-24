@@ -1,5 +1,7 @@
 "
-I make an update that has the same structure as another one and nothing of its content. Send that to somebody who should find a problem in a document, but not read it.
+I make an update that has the same structure as another one and nothing of its texts and values. Send that to somebody who should find a problem in a document, but not read it.
+
+What stays as it is: the names of the root types, the numbers of the clients, and how much each of them wrote and deleted, and where. Do not send it when a name or this history must stay secret.
 
 ```smalltalk
 | document |

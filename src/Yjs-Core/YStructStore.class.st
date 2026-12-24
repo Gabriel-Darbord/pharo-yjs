@@ -94,6 +94,16 @@ YStructStore >> isWaiting [
 ]
 
 { #category : 'accessing' }
+YStructStore >> itemAt: anId [
+	"Answer the item that holds the element anId, or nil when there is none."
+
+	| struct |
+	anId clock < (self clockOf: anId client) ifFalse: [ ^ nil ].
+	struct := self structAt: anId.
+	^ struct isItem ifTrue: [ struct ]
+]
+
+{ #category : 'accessing' }
 YStructStore >> listOf: aClient [
 	"Answer the structs of aClient, or nil."
 
@@ -116,6 +126,17 @@ YStructStore >> pendingDeletions: aDeleteSet [
 YStructStore >> pendingMissing [
 
 	^ pendingMissing
+]
+
+{ #category : 'accessing - pending' }
+YStructStore >> pendingParts [
+	"Answer the updates that hold what cannot be used yet."
+
+	| parts |
+	parts := OrderedCollection new.
+	pendingDeletions ifNotNil: [ parts add: (YUpdate structs: #(  ) deletions: pendingDeletions) ].
+	pendingStructs ifNotNil: [ parts add: (YUpdate fromBytesV2: pendingStructs) ].
+	^ parts
 ]
 
 { #category : 'accessing - pending' }

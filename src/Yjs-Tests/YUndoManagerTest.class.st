@@ -351,6 +351,24 @@ YUndoManagerTest >> testOriginOfAClass [
 	self assert: text string equals: 'def'
 ]
 
+{ #category : 'tests - scope and steps' }
+YUndoManagerTest >> testOriginsThatAreEqual [
+	"Strings and numbers are the same origin when they are equal. Two other objects are two users, even when they hold the same."
+
+	| text manager mine |
+	text := document getText: ''.
+	mine := { ('name' -> 'Ada') } asDictionary.
+	manager := YUndoManager on: text.
+	manager trackedOrigins
+		add: mine;
+		add: 'editor'.
+	document transact: [ text add: 'mine ' ] origin: mine.
+	document transact: [ text add: 'theirs ' ] origin: mine copy.
+	document transact: [ text add: 'editor' ] origin: 'editor' copy.
+	manager undo.
+	self assert: text string equals: 'theirs '
+]
+
 { #category : 'tests - map' }
 YUndoManagerTest >> testRedoSeveralTimes [
 

@@ -159,7 +159,7 @@ YText >> at: anInteger ifAbsent: aBlock [
 YText >> attributeAt: aString put: aValue [
 
 	| key value |
-	key := YValue from: aString.
+	key := YValue keyFrom: aString.
 	value := aValue asYjsContent lastValue.
 	self change: [ :text :transaction | text putContent: (text attributeContentFor: value) at: key in: transaction ].
 	^ aValue

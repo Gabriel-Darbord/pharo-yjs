@@ -24,6 +24,13 @@ YRootName >> canBeKnownTo: aClient at: aClock [
 	^ true
 ]
 
+{ #category : 'accessing' }
+YRootName >> knownTypeIn: aDocument [
+	"Answer the type that I name, or nil when it is not in aDocument yet."
+
+	^ aDocument roots at: name ifAbsent: [ nil ]
+]
+
 { #category : 'integration' }
 YRootName >> missingClientFor: anItem in: aStore [
 

@@ -15,15 +15,15 @@ Class {
 YContent class >> allFor: aCollection [
 	"Answer the contents that hold the elements of aCollection. Values that follow each other share one."
 
-	| contents types |
+	| contents singletons |
 	contents := OrderedCollection new.
-	types := IdentitySet new.
+	singletons := IdentitySet new.
 	aCollection do: [ :each |
 			| content |
 			content := self for: each.
-			content type ifNotNil: [ :type |
-					(types includes: type) ifTrue: [ YError signal: 'A type can stand in one place only' ].
-					types add: type ].
+			content singleton ifNotNil: [ :singleton |
+					(singletons includes: singleton) ifTrue: [ YError signal: 'A type or a document can stand in one place only' ].
+					singletons add: singleton ].
 			(contents isNotEmpty and: [ contents last class == content class and: [ contents last mergeWith: content ] ]) ifFalse: [
 				contents add: content ] ].
 	^ contents
@@ -73,6 +73,13 @@ YContent >> collectIn: aStore [
 	
 ]
 
+{ #category : 'testing' }
+YContent >> cutsPairAt: anInteger [
+	"Answer whether splitAt: with this number cuts a character in two halves."
+
+	^ false
+]
+
 { #category : 'integration' }
 YContent >> deleteIn: aTransaction [
 	"The item that carries me was deleted."
@@ -115,8 +122,9 @@ YContent >> isText [
 
 { #category : 'accessing' }
 YContent >> lastValue [
+	"Answer my last element. Something without elements, such as a formatting mark, can stand as the value of a key when a strange program writes it there. JavaScript reads `undefined` then."
 
-	^ self values last
+	^ self values ifEmpty: [ YUndefined default ] ifNotEmpty: [ :values | values last ]
 ]
 
 { #category : 'accessing' }
@@ -145,6 +153,13 @@ YContent >> ref [
 	"Answer the number of my kind in the format."
 
 	self subclassResponsibility
+]
+
+{ #category : 'accessing' }
+YContent >> singleton [
+	"Answer the shared type or the document that I hold, which can stand in one place only, or nil."
+
+	^ self type
 ]
 
 { #category : 'joining' }

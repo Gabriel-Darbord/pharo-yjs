@@ -57,6 +57,13 @@ YId >> hash [
 	^ (client bitXor: clock) hash
 ]
 
+{ #category : 'accessing' }
+YId >> knownTypeIn: aDocument [
+	"Answer the type that my item holds, or nil when aDocument does not have it."
+
+	^ (aDocument store itemAt: self) ifNotNil: [ :item | item type ]
+]
+
 { #category : 'integration' }
 YId >> missingClientFor: anItem in: aStore [
 	"Answer my client if aStore does not have my element yet. What anItem needs of its own client came before it."

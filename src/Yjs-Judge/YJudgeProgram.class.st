@@ -178,6 +178,8 @@ YJudgeProgram >> formatting [
 						 nil.
 						 nil.
 						 'x'.
+						 (String with: (Character value: 16r1F600)).
+						 (1 to: 11) asArray.
 						 { ('href' -> 'y') } asDictionary }) ].
 	^ result
 ]

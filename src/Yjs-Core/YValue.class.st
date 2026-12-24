@@ -7,12 +7,13 @@ YValue from: { #a -> 1 } asDictionary. ""an OrderedDictionary('a'->1)""
 
 The rules:
 - nil is `null`, and YUndefined default is `undefined`.
-- An Integer up to 2^53 and a Float are both the one kind of number of JavaScript. A Float without a fraction becomes an Integer, as nobody else can tell them apart. Negative zero stays a Float.
-- An Integer beyond 2^53 is a BigInt and must fit in 64 bits. YBigInt is for smaller ones.
+- An Integer below 2^53 and a Float are both the one kind of number of JavaScript. A Float without a fraction becomes an Integer, as nobody else can tell them apart. Negative zero stays a Float.
+- An Integer from 2^53 on is a BigInt and must fit in 64 bits. YBigInt is for smaller ones.
 - A String or a Symbol is a text.
 - A ByteArray is a Uint8Array.
 - Another sequenceable collection is an array, and is read as an Array.
 - A dictionary with strings for keys is an object, and is read as an OrderedDictionary. Its order is the one of JavaScript: first the keys that look like an index, sorted, then the others as they were added.
+- The key `__proto__` is refused, because JavaScript loses it. When it comes in an update, it is left out, as Yjs does.
 - Everything else is refused: dates, fractions, characters, sets. Store them as a text or a number.
 
 The attributes of a formatted text and the objects embedded in it travel as JSON in version 1 of the format. `jsonFrom:` also refuses what JSON would change: `undefined`, bytes, BigInt, NaN and the infinities.
@@ -79,6 +80,21 @@ YValue class >> jsonFrom: anObject [
 	"Answer the value for anObject, which JSON must be able to hold."
 
 	^ anObject acceptYjsVisitor: self new beJson
+]
+
+{ #category : 'converting' }
+YValue class >> keyFrom: anObject [
+	"Answer the text for the name of something: a key, an attribute, a root. It shares nothing with anObject. Only strings are names."
+
+	anObject isString ifFalse: [ YValueError signal: 'A name must be a string, not ' , anObject printString ].
+	^ self from: anObject
+]
+
+{ #category : 'keys' }
+YValue class >> losesKey: aString [
+	"Answer whether an object of JavaScript loses what is stored at this key. `__proto__` tells there from what the object inherits."
+
+	^ aString = '__proto__'
 ]
 
 { #category : 'accessing' }
@@ -203,6 +219,7 @@ YValue >> visitDictionary: aDictionary [
 	self nest: [
 			aDictionary keysAndValuesDo: [ :key :value |
 					key isString ifFalse: [ YValueError signal: 'The keys of a dictionary must be strings, not ' , key printString ].
+					(self class losesKey: key) ifTrue: [ YValueError signal: 'JavaScript loses what a dictionary has at the key ' , key ].
 					result at: (self visitString: key) put: (value acceptYjsVisitor: self) ] ].
 	^ self class sortKeys: result
 ]

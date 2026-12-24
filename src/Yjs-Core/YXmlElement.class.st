@@ -30,7 +30,7 @@ Class {
 { #category : 'instance creation' }
 YXmlElement class >> named: aString [
 
-	^ self new setNodeName: aString
+	^ self new setNodeName: (YValue keyFrom: aString)
 ]
 
 { #category : 'reading' }
@@ -43,7 +43,7 @@ YXmlElement class >> readNewFrom: aDecoder [
 YXmlElement >> attributeAt: aString put: aValue [
 
 	| key content |
-	key := YValue from: aString.
+	key := YValue keyFrom: aString.
 	content := aValue asYjsContent.
 	pendingAttributes ifNotNil: [ ^ pendingAttributes at: key put: content lastValue ].
 	self transact: [ :transaction | self putContent: content at: key in: transaction ].
@@ -124,7 +124,7 @@ YXmlElement >> printXmlOn: aStream [
 	aStream
 		nextPut: $<;
 		nextPutAll: tag.
-	(self attributes associations sort: [ :a :b | a key < b key ]) do: [ :each |
+	(self attributes associations sort: [ :a :b | YUtf16 is: a key before: b key ]) do: [ :each |
 			aStream
 				space;
 				nextPutAll: each key;

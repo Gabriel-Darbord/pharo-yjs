@@ -29,6 +29,13 @@ YValueTest >> assert: anObject isReadAs: anotherObject [
 			self assert: copy asUpdateV2 equals: document asUpdateV2 ]
 ]
 
+{ #category : 'asserting' }
+YValueTest >> kindOf: aValue [
+	"Answer the number that tells the kind of a value in the bytes."
+
+	^ (YWriter streamContents: [ :writer | writer writeAny: aValue ]) first
+]
+
 { #category : 'tests' }
 YValueTest >> testJson [
 	"What travels as JSON must survive it."
@@ -90,6 +97,31 @@ YValueTest >> testKeptValues [
 		#(  ).
 		#( 1 'two' #( nil ) ) } do: [ :each | self assert: each isReadAs: each ].
 	self assert: (YValue from: Float nan) isNaN
+]
+
+{ #category : 'tests' }
+YValueTest >> testKeyThatJavaScriptLoses [
+	"`__proto__` is no property of an object. JavaScript reads the other keys, but keeps this one when it comes in JSON."
+
+	| document update kept |
+	self should: [ YValue from: { ('__proto__' -> 1) } asDictionary ] raise: YValueError.
+	self should: [ YValue jsonFrom: { ('a' -> { ('__proto__' -> 1) } asDictionary) } asDictionary ] raise: YValueError.
+	update := #[ 1 1 1 0 40 1 1 109 1 107 1 118 3 1 97 125 1 9 95 95 112 114 111 116 111 95 95 118 1 1 120 125 2 1 98 125 3 0 ].
+	kept := #[ 1 1 1 0 40 1 1 109 1 107 1 118 2 1 97 125 1 1 98 125 3 0 ].
+	document := YDocument fromUpdate: update.
+	self assert: ((document getMap: 'm') at: 'k') isJson: '{"a":1,"b":3}'.
+	self assert: document asUpdate equals: kept.
+	self assert: ((YJsonReader valueFrom: '{"__proto__":1}') includesKey: '__proto__')
+]
+
+{ #category : 'tests' }
+YValueTest >> testLargestNumber [
+	"From 2^53 on an integer is a BigInt, below it is a number."
+
+	self assert: (self kindOf: 2 ** 53 - 1) equals: 123.
+	self assert: (self kindOf: 2 ** 53) equals: 122.
+	self assert: (self kindOf: 1 - (2 ** 53)) equals: 123.
+	self assert: (self kindOf: (2 ** 53) negated) equals: 122
 ]
 
 { #category : 'tests' }

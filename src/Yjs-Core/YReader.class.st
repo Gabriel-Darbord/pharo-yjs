@@ -209,7 +209,11 @@ YReader >> readDictionary [
 
 	| result |
 	result := OrderedDictionary new.
-	self readUint timesRepeat: [ result at: self readString put: self readAny ].
+	self readUint timesRepeat: [
+			| key value |
+			key := self readString.
+			value := self readAny.
+			(YValue losesKey: key) ifFalse: [ result at: key put: value ] ].
 	^ YValue sortKeys: result
 ]
 

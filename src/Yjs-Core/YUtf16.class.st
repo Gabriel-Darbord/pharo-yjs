@@ -52,6 +52,18 @@ YUtf16 class >> indexOfFirstBeyond: aCode in: aString [
 	^ 0
 ]
 
+{ #category : 'comparing' }
+YUtf16 class >> is: aString before: anotherString [
+	"Answer whether JavaScript sorts aString before anotherString. It compares units, so an emoji stands before U+FFFD, whose code is smaller."
+
+	| units others |
+	units := self unitsFrom: aString.
+	others := self unitsFrom: anotherString.
+	1 to: (units size min: others size) do: [ :index |
+	(units at: index) = (others at: index) ifFalse: [ ^ (units at: index) < (others at: index) ] ].
+	^ units size < others size
+]
+
 { #category : 'testing' }
 YUtf16 class >> isHigh: aCode [
 	"Answer whether aCode is the first half of a pair."

@@ -61,6 +61,13 @@ YTestCase >> jsonOf: anObject [
 ]
 
 { #category : 'accessing' }
+YTestCase >> robot [
+	"A character that takes two UTF-16 units."
+
+	^ String with: (Character value: 16r1F47E)
+]
+
+{ #category : 'accessing' }
 YTestCase >> sorted: anObject [
 
 	| plain |

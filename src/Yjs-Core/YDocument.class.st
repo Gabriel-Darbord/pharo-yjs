@@ -372,7 +372,7 @@ YDocument >> guid [
 { #category : 'accessing' }
 YDocument >> guid: aString [
 
-	guid := aString
+	guid := YValue keyFrom: aString
 ]
 
 { #category : 'changing' }
@@ -533,26 +533,27 @@ YDocument >> renewClientId [
 YDocument >> rootNamed: aString [
 	"Answer the root type with this name. When nobody told what kind it is, it is a YType, and only holds what others put there."
 
-	^ roots at: aString ifAbsent: [ self addRoot: YType new named: aString ]
+	^ roots at: aString ifAbsent: [
+			  | name |
+			  name := YValue keyFrom: aString.
+			  roots at: name ifAbsent: [ self addRoot: YType new named: name ] ]
 ]
 
 { #category : 'types' }
 YDocument >> rootNamed: aString type: aClass [
 	"Answer the root type with this name and of this kind."
 
-	| root key |
-	key := aString isSymbol
-		       ifTrue: [ aString asString ]
-		       ifFalse: [ aString ].
-	root := roots at: key ifAbsent: [ ^ self addRoot: aClass new named: key ].
+	| root name |
+	root := roots at: aString ifAbsent: [
+			        name := YValue keyFrom: aString.
+			        roots at: name ifAbsent: [ ^ self addRoot: aClass new named: name ] ].
 	root class == aClass ifTrue: [ ^ root ].
 	root class == YType ifFalse: [
 		YError signal:
 			(String streamContents: [ :stream | stream << 'The root ' << aString printString << ' is a ' << root class name ]) ].
-	roots at: key put: (aClass new
-			 takeOver: root;
-			 yourself).
-	^ roots at: key
+	^ roots at: root name put: (aClass new
+			   takeOver: root;
+			   yourself)
 ]
 
 { #category : 'accessing' }
@@ -668,9 +669,15 @@ YDocument >> updateSince: vectorBytes with: encoderClass ifWaiting: aBlock [
 			         store deleteSet writeOn: encoder ].
 	store isWaiting ifFalse: [ ^ bytes ].
 	parts := OrderedCollection with: (YUpdate readFrom: (encoderClass decoderClass on: bytes)).
-	store pendingDeletions ifNotNil: [ :deletions | parts add: (YUpdate structs: #(  ) deletions: deletions) ].
-	store pendingStructs ifNotNil: [ :update | parts add: ((YUpdate fromBytesV2: update) since: vector) ].
+	store pendingParts do: [ :each | parts add: (each since: vector) ].
 	^ aBlock value: (YUpdate merged: parts)
+]
+
+{ #category : 'updates' }
+YDocument >> waitingUpdate [
+	"Answer an update in version 1 of the format with what came before something that it needs, or nil when nothing waits. A YDocumentUpdated tells of it only when what it needs has come, so whoever keeps the updates has to keep this one too."
+
+	^ self critical: [ store isWaiting ifTrue: [ (YUpdate merged: store pendingParts) asBytes ] ]
 ]
 
 { #category : 'observing' }
