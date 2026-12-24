@@ -22,7 +22,8 @@ Class {
 		'copies',
 		'writers',
 		'pause',
-		'counts'
+		'counts',
+		'history'
 	],
 	#category : 'Yjs-Judge',
 	#package : 'Yjs-Judge'
@@ -73,10 +74,12 @@ YJudgeSession >> counts [
 YJudgeSession >> finish [
 	"A copy that is synchronised has given the server all that it has. So its word that it is done comes after its last change."
 
+	self note: 'finish'.
 	copies do: [ :each | self ask: 'restore' of: each ].
 	self wait: 'to be connected' until: [ copies allSatisfy: [ :each | self ask: 'isSynced' of: each ] ].
 	self wait: 'for the last word of all' until: [
 			self sayLastWord.
+			self noteWhatWasHeard.
 			copies allSatisfy: [ :each | (self lastWordsIn: each) >= writers ] ].
 	self sayLastWord.
 	self wait: 'to be the same' until: [ (copies collect: [ :each | self contentsOf: each ] as: Set) size = 1 ].
@@ -100,6 +103,26 @@ YJudgeSession >> let: aCopy say: aString [
 
 	counts add: 'say'.
 	aCopy do: 'say' with: { ('value' -> aString) } asDictionary
+]
+
+{ #category : 'private' }
+YJudgeSession >> note: aString [
+	"Remember what happened near the end, for the message of a failure."
+
+	(history isNotEmpty and: [ history last value = aString ]) ifFalse: [ history add: DateAndTime now asString -> aString ].
+	history size > 60 ifTrue: [ history removeFirst ]
+]
+
+{ #category : 'private' }
+YJudgeSession >> noteWhatWasHeard [
+
+	self note: (String streamContents: [ :stream |
+				 copies do: [ :each |
+						 stream
+							 print: (self ask: 'isSynced' of: each);
+							 space;
+							 nextPutAll: (self ask: 'heard' of: each);
+							 space ] ])
 ]
 
 { #category : 'running' }
@@ -157,7 +180,8 @@ YJudgeSession >> setUrl: aString name: aName seed: anInteger judge: aJudge [
 	program := YJudgeProgram seed: anInteger on: aJudge.
 	writers := 2.
 	pause := 10.
-	counts := Bag new
+	counts := Bag new.
+	history := OrderedCollection new
 ]
 
 { #category : 'running' }
@@ -183,6 +207,7 @@ YJudgeSession >> step [
 	chance < 940 ifTrue: [ ^ self ask: 'undo' of: copy ].
 	chance < 960 ifTrue: [ ^ self ask: 'redo' of: copy ].
 	chance < 985 ifTrue: [ ^ self let: copy say: program string ].
+	self note: (copies indexOf: copy) printString , ' ' , chance printString.
 	chance < 990 ifTrue: [ ^ self ask: 'cut' of: copy ].
 	chance < 995 ifTrue: [ ^ self ask: 'disconnect' of: copy ].
 	self ask: 'restore' of: copy
@@ -200,15 +225,16 @@ YJudgeSession >> wait: aString until: aBlock [
 
 { #category : 'private' }
 YJudgeSession >> whatWasHeard [
-	"Answer for each of my copies whether it is synchronised, and what it knows of the others."
+	"Answer for each of my copies whether it is synchronised, and what it knows of the others, over time."
 
+	self noteWhatWasHeard.
 	^ String streamContents: [ :stream |
-			  copies do: [ :each |
+			  history do: [ :each |
 					  stream
 						  cr;
-						  print: (self ask: 'isSynced' of: each);
+						  nextPutAll: each key;
 						  space;
-						  nextPutAll: (self ask: 'heard' of: each) ] ]
+						  nextPutAll: each value ] ]
 ]
 
 { #category : 'accessing' }

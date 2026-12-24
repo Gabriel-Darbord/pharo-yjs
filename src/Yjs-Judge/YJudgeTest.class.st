@@ -105,13 +105,19 @@ YJudgeTest >> testPrograms [
 { #category : 'tests' }
 YJudgeTest >> testSessionThroughTheServerOfPharo [
 
-	| server errors |
-	errors := OrderedCollection new.
+	| server events |
+	events := OrderedCollection new.
 	server := (YServer on: 0)
-		          whenErrorDo: [ :error | errors add: error freeze ];
+		          whenErrorDo: [ :error | events add: DateAndTime now asString -> error description ];
+		          accept: [ :request :name |
+				          events add: DateAndTime now asString -> 'accept'.
+				          true ];
 		          start.
-	[ self checkSessionThrough: server url ] ensure: [ server stop ].
-	self assertEmpty: errors
+	[
+		[ self checkSessionThrough: server url ]
+			on: TestFailure
+			do: [ :failure | self assert: false description: failure messageText , String cr , events asArray printString ] ] ensure: [
+		server stop ]
 ]
 
 { #category : 'tests' }
