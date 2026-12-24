@@ -444,6 +444,16 @@ YServerTest >> testPages [
 	self assert: (self statusOf: Dictionary new at: '/') equals: 404
 ]
 
+{ #category : 'tests - documents' }
+YServerTest >> testPortInUse [
+
+	| other |
+	other := YServer on: server port.
+	self should: [ other start ] raise: NetworkError.
+	self deny: other isRunning.
+	self assert: server isRunning
+]
+
 { #category : 'tests - limits' }
 YServerTest >> testRefusedClient [
 

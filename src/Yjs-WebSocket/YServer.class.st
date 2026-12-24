@@ -97,6 +97,18 @@ YServer >> awarenessNamed: aString [
 ]
 
 { #category : 'private' }
+YServer >> checkPort [
+	"The process of Zinc that listens has nobody to handle its error, which ends an image without a window. So try the port here first."
+
+	[
+		(address
+			 ifNil: [ ZnNetworkingUtils serverSocketOn: port ]
+			 ifNotNil: [ ZnNetworkingUtils serverSocketOn: port interface: address ]) destroy ]
+		on: Error
+		do: [ NetworkError signal: 'The port cannot be used' ]
+]
+
+{ #category : 'private' }
 YServer >> closeIfUnused: aRoom [
 	"A document that is in a folder leaves the image when nobody needs it. Without a folder only an empty one does."
 
@@ -307,6 +319,7 @@ YServer >> serveRoomNamed: aString on: aWebSocket [
 YServer >> start [
 
 	self stop.
+	self checkPort.
 	httpServer := ZnServer on: port.
 	httpServer
 		bindingAddress: address;
@@ -325,7 +338,8 @@ YServer >> stop [
 	"Send everybody away and end the writing of the documents."
 
 	httpServer ifNil: [ ^ self ].
-	ticker terminate.
+	ticker ifNotNil: [ ticker terminate ].
+	ticker := nil.
 	self roomsDo: [ :each | each closeConnections ].
 	httpServer stop.
 	httpServer := nil.
