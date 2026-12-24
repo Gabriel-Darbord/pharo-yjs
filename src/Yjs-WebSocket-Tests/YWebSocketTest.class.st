@@ -9,6 +9,22 @@ Class {
 }
 
 { #category : 'running' }
+YWebSocketTest >> connectedPair [
+	"Answer two WebSockets that are connected to each other."
+
+	| listener client server |
+	listener := Socket newTCP.
+	client := Socket newTCP.
+	server := [
+		          listener listenOn: 0 backlogSize: 5 interface: #[ 127 0 0 1 ].
+		          client connectTo: #[ 127 0 0 1 ] port: listener localPort.
+		          listener waitForAcceptFor: 5 ] ensure: [ listener destroy ].
+	^ {
+		  server.
+		  client } collect: [ :each | YWebSocket onStream: (ZdcSocketStream on: each) ]
+]
+
+{ #category : 'running' }
 YWebSocketTest >> read: aByteArray [
 	"Answer the messages in some bytes, and the socket that read them."
 
@@ -87,4 +103,31 @@ YWebSocketTest >> testTooLargeMessage [
 	self assert: socket closeCode equals: 4413.
 	socket := (self read: #[ 2 127 0 0 0 0 0 1 17 112 ] , (ByteArray new: 70000) , #[ 128 1 ]) last.
 	self assert: socket closeCode equals: 4413
+]
+
+{ #category : 'tests' }
+YWebSocketTest >> testWriterAndReaderWaitTogether [
+	"The one who gets the large messages rests now and then, so that the network is full, and writes small messages all the time. On Linux a plain socket stops here."
+
+	| pair count arrived writing |
+	pair := self connectedPair.
+	pair first maximumWaitingSize: 200000000.
+	count := 0.
+	arrived := Semaphore new.
+	[
+		[ pair first runWith: [ :bytes |  ] ] fork.
+		[
+			pair last runWith: [ :bytes |
+					count := count + 1.
+					count \\ 5 = 0 ifTrue: [ 50 milliSeconds wait ].
+					count = 100 ifTrue: [ arrived signal ] ] ] fork.
+		writing := [
+			           [
+				           pair last sendBytes: #[ 1 2 3 ].
+				           1 milliSeconds wait ] repeat ] fork.
+		100 timesRepeat: [ pair first sendBytes: (ByteArray new: 1000000) ].
+		arrived waitTimeoutSeconds: 20.
+		self assert: count equals: 100 ] ensure: [
+			writing ifNotNil: [ writing terminate ].
+			pair do: [ :each | each break ] ]
 ]

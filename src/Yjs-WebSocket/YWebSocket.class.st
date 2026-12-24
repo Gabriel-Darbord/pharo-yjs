@@ -221,7 +221,9 @@ YWebSocket >> nextMessage [
 
 { #category : 'initialize-release' }
 YWebSocket >> onStream: aSocketStream [
+	"One process reads from the socket while another one writes, which a YSocket bears."
 
+	YSocket adoptInstance: aSocketStream socket.
 	super onStream: aSocketStream.
 	aSocketStream binary.
 	aSocketStream timeout: 30
