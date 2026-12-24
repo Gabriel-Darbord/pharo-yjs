@@ -63,7 +63,8 @@ YDeltaBuilder >> finish [
 
 	action == #insert ifTrue: [ self addInsertion: content contents ].
 	action == #delete ifTrue: [ delta delete: count ].
-	action == #retain ifTrue: [ delta retain: count attributes: (changedAttributes isNotEmpty ifTrue: [ changedAttributes copy ]) ].
+	action == #retain ifTrue: [
+		delta retainElements: count attributes: (changedAttributes isNotEmpty ifTrue: [ changedAttributes copy ]) ].
 	action := nil.
 	count := 0
 ]

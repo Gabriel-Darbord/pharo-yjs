@@ -105,7 +105,10 @@ YValueTest >> testKeyThatJavaScriptLoses [
 
 	| document update kept |
 	self should: [ YValue from: { ('__proto__' -> 1) } asDictionary ] raise: YValueError.
-	self should: [ YValue jsonFrom: { ('a' -> { ('__proto__' -> 1) } asDictionary) } asDictionary ] raise: YValueError.
+	self should: [ YValue attributesFrom: { ('__proto__' -> 1) } asDictionary ] raise: YValueError.
+	self
+		assert: (YValue attributesFrom: { ('a' -> { ('__proto__' -> 1) } asDictionary) } asDictionary)
+		isJson: '{"a":{"__proto__":1}}'.
 	update := #[ 1 1 1 0 40 1 1 109 1 107 1 118 3 1 97 125 1 9 95 95 112 114 111 116 111 95 95 118 1 1 120 125 2 1 98 125 3 0 ].
 	kept := #[ 1 1 1 0 40 1 1 109 1 107 1 118 2 1 97 125 1 1 98 125 3 0 ].
 	document := YDocument fromUpdate: update.

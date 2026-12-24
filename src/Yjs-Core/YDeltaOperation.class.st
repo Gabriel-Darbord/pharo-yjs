@@ -49,9 +49,13 @@ YDeltaOperation >> attributes [
 ]
 
 { #category : 'private' }
-YDeltaOperation >> attributes: aDictionary [
+YDeltaOperation >> attributes: aDictionaryOrNil [
+	"A strange program can write an attribute whose name JavaScript loses. A delta of Yjs does not have it."
 
-	attributes := (aDictionary isNil or: [ aDictionary isEmpty ]) ifFalse: [ aDictionary ]
+	| kept |
+	aDictionaryOrNil ifNil: [ ^ attributes := nil ].
+	kept := YValue withoutLostKey: aDictionaryOrNil.
+	attributes := kept isEmpty ifFalse: [ kept ]
 ]
 
 { #category : 'private' }

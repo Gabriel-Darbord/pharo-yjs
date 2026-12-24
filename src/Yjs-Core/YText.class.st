@@ -306,7 +306,7 @@ YText >> format: aDictionary from: first to: last [
 	| attributes |
 	last < first ifTrue: [ ^ self ].
 	self checkFrom: first to: last.
-	attributes := YValue jsonFrom: aDictionary.
+	attributes := YValue attributesFrom: aDictionary.
 	self change: [ :text :transaction |
 			| position |
 			position := YTextPosition in: text at: (text unitsBefore: first) transaction: transaction.
@@ -334,7 +334,7 @@ YText >> insert: anObject at: anInteger attributes: aDictionary [
 
 	| attributes element |
 	self checkIndex: anInteger limit: self size + 1.
-	attributes := YValue jsonFrom: aDictionary.
+	attributes := YValue attributesFrom: aDictionary.
 	element := self elementFor: anObject.
 	(element isString and: [ element isEmpty ]) ifTrue: [ ^ self ].
 	self change: [ :text :transaction |

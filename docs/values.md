@@ -39,11 +39,13 @@ JavaScript. The limit is the same for negative integers.
 More about dictionaries: JavaScript puts keys that look like an index first, in
 the order of the numbers. This library does the same, or the bytes would be
 different. The key `__proto__` is refused, because an object in JavaScript loses
-it. When it comes in an update, it is left out, as Yjs does. In a formatting or an
-embedded object, Yjs keeps it, and so does this library.
+it. When it comes in an update, it is left out, as Yjs does.
 
 **Formatting and embedded objects** travel as JSON. There, `undefined`, bytes,
-`BigInt`, `NaN` and infinity are refused, because JSON would change them.
+`BigInt`, `NaN` and infinity are refused, because JSON would change them. JSON
+keeps the key `__proto__`, so the value of an attribute and an embedded object can
+have it. An attribute itself cannot have that name. Version 2 of the format has no
+JSON: Yjs loses the key when it reads such an update, and so does this library.
 
 A value is copied when it enters a document, so a later change of your object
 does not reach the document.

@@ -13,10 +13,10 @@ The rules:
 - A ByteArray is a Uint8Array.
 - Another sequenceable collection is an array, and is read as an Array.
 - A dictionary with strings for keys is an object, and is read as an OrderedDictionary. Its order is the one of JavaScript: first the keys that look like an index, sorted, then the others as they were added.
-- The key `__proto__` is refused, because JavaScript loses it. When it comes in an update, it is left out, as Yjs does.
+- The key `__proto__` is refused, because an object of JavaScript loses it. When it comes in an update, it is left out, as Yjs does.
 - Everything else is refused: dates, fractions, characters, sets. Store them as a text or a number.
 
-The attributes of a formatted text and the objects embedded in it travel as JSON in version 1 of the format. `jsonFrom:` also refuses what JSON would change: `undefined`, bytes, BigInt, NaN and the infinities.
+The attributes of a formatted text and the objects embedded in it travel as JSON in version 1 of the format. `jsonFrom:` also refuses what JSON would change: `undefined`, bytes, BigInt, NaN and the infinities. It accepts the key `__proto__`, as JSON keeps it. Only the attributes themselves cannot have that name, see `attributesFrom:`.
 "
 Class {
 	#name : 'YValue',
@@ -29,6 +29,21 @@ Class {
 	#package : 'Yjs-Core',
 	#tag : 'Values'
 }
+
+{ #category : 'converting' }
+YValue class >> attributesFrom: aDictionaryOrNil [
+	"Answer the attributes for a piece of a text. Their values travel as JSON, but their names are keys of an object of JavaScript."
+
+	aDictionaryOrNil ifNil: [ ^ nil ].
+	aDictionaryOrNil keysDo: [ :each | self checkKey: each ].
+	^ self jsonFrom: aDictionaryOrNil
+]
+
+{ #category : 'keys' }
+YValue class >> checkKey: aString [
+
+	(self losesKey: aString) ifTrue: [ YValueError signal: 'JavaScript loses what a dictionary has at the key ' , aString ]
+]
 
 { #category : 'converting' }
 YValue class >> from: anObject [
@@ -92,9 +107,16 @@ YValue class >> keyFrom: anObject [
 
 { #category : 'keys' }
 YValue class >> losesKey: aString [
-	"Answer whether an object of JavaScript loses what is stored at this key. `__proto__` tells there from what the object inherits."
+	"Answer whether an object of JavaScript loses what is stored at this key."
 
-	^ aString = '__proto__'
+	^ aString = self lostKey
+]
+
+{ #category : 'keys' }
+YValue class >> lostKey [
+	"`__proto__` tells in JavaScript from what an object inherits."
+
+	^ '__proto__'
 ]
 
 { #category : 'accessing' }
@@ -145,6 +167,18 @@ YValue class >> textOf: aValue [
 	"Answer the string that JavaScript makes of a value, which is what stands for it in XML."
 
 	^ String streamContents: [ :stream | YPlainWriter new write: aValue on: stream ]
+]
+
+{ #category : 'keys' }
+YValue class >> withoutLostKey: aDictionary [
+	"Answer what is left of aDictionary in an object of JavaScript."
+
+	^ (aDictionary includesKey: self lostKey)
+		  ifTrue: [
+				  aDictionary copy
+					  removeKey: self lostKey;
+					  yourself ]
+		  ifFalse: [ aDictionary ]
 ]
 
 { #category : 'initialization' }
@@ -213,13 +247,14 @@ YValue >> visitBytes: aByteArray [
 
 { #category : 'visiting' }
 YValue >> visitDictionary: aDictionary [
+	"JSON.parse of JavaScript keeps what it finds at the key `__proto__`."
 
 	| result |
 	result := OrderedDictionary new.
 	self nest: [
 			aDictionary keysAndValuesDo: [ :key :value |
 					key isString ifFalse: [ YValueError signal: 'The keys of a dictionary must be strings, not ' , key printString ].
-					(self class losesKey: key) ifTrue: [ YValueError signal: 'JavaScript loses what a dictionary has at the key ' , key ].
+					isJson ifFalse: [ self class checkKey: key ].
 					result at: (self visitString: key) put: (value acceptYjsVisitor: self) ] ].
 	^ self class sortKeys: result
 ]

@@ -93,7 +93,7 @@ YDelta >> insert: anObject attributes: aDictionary [
 		insertElement: (content isText
 				 ifTrue: [ content string ]
 				 ifFalse: [ content lastValue ])
-		attributes: (YValue jsonFrom: aDictionary)
+		attributes: (YValue attributesFrom: aDictionary)
 ]
 
 { #category : 'private' }
@@ -169,7 +169,13 @@ YDelta >> retain: anInteger [
 YDelta >> retain: anInteger attributes: aDictionary [
 	"Keep the next elements, and change their formatting. An attribute whose value is nil goes away."
 
-	self add: (YDeltaRetain length: anInteger attributes: (YValue jsonFrom: aDictionary))
+	self retainElements: anInteger attributes: (YValue attributesFrom: aDictionary)
+]
+
+{ #category : 'private' }
+YDelta >> retainElements: anInteger attributes: aDictionary [
+
+	self add: (YDeltaRetain length: anInteger attributes: aDictionary)
 ]
 
 { #category : 'private' }
