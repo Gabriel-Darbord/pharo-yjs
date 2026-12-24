@@ -95,6 +95,22 @@ YWebSocketTest >> testParts [
 ]
 
 { #category : 'tests' }
+YWebSocketTest >> testSizesAroundTheLimits [
+	"Up to 125 the size is in one byte, up to 65535 in two more, and beyond in eight."
+
+	{
+		(125 -> #[ 130 125 ]).
+		(126 -> #[ 130 126 0 126 ]).
+		(127 -> #[ 130 126 0 127 ]).
+		(128 -> #[ 130 126 0 128 ]).
+		(65535 -> #[ 130 126 255 255 ]).
+		(65536 -> #[ 130 127 0 0 0 0 0 1 0 0 ]) } do: [ :each |
+			| body |
+			body := ByteArray new: each key withAll: 5.
+			self assert: (self read: each value , body) first equals: { body } ]
+]
+
+{ #category : 'tests' }
 YWebSocketTest >> testTooLargeMessage [
 	"It is refused before its bytes are read."
 

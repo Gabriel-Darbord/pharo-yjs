@@ -601,6 +601,21 @@ YServerTest >> testStopInATransaction [
 	self waitUntil: [ (early isConnected or: [ late isConnected ]) not ]
 ]
 
+{ #category : 'tests - documents' }
+YServerTest >> testTextsOfEachLength [
+	"The messages have all the sizes around 126 and 127, which mean something else in a WebSocket."
+
+	| here there written |
+	here := self clientFor: 'notes'.
+	there := self clientFor: 'notes'.
+	written := 0.
+	90 to: 130 do: [ :length |
+			(self textOf: here) add: (String new: length withAll: $a).
+			written := written + length.
+			self waitUntil: [ (self textOf: there) size = written ] ].
+	self assertEmpty: errors
+]
+
 { #category : 'tests - limits' }
 YServerTest >> testTooLargeDocument [
 

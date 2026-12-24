@@ -191,8 +191,7 @@ YWebSocket >> nextFrameUpTo: anInteger [
 	size := second bitAnd: 127.
 	(first bitAnd: 8) = 0
 		ifTrue: [
-				size = 126 ifTrue: [ size := (self nextBytes: 2) asInteger ].
-				size = 127 ifTrue: [ size := (self nextBytes: 8) asInteger ].
+				size := self nextSizeFrom: size.
 				size > anInteger ifTrue: [
 						self closeWith: 4413 reason: 'The message is too large'.
 						^ nil ] ]
@@ -217,6 +216,15 @@ YWebSocket >> nextMessage [
 	^ [ self readMessage ]
 		  on: NetworkError , PrimitiveFailed
 		  do: [ :error | nil ]
+]
+
+{ #category : 'reading' }
+YWebSocket >> nextSizeFrom: anInteger [
+	"Answer the size of a frame. The numbers 126 and 127 say that it is in the next 2 or 8 bytes."
+
+	anInteger = 126 ifTrue: [ ^ (self nextBytes: 2) asInteger ].
+	anInteger = 127 ifTrue: [ ^ (self nextBytes: 8) asInteger ].
+	^ anInteger
 ]
 
 { #category : 'initialize-release' }
