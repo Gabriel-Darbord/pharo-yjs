@@ -24,9 +24,8 @@ Class {
 		'pause',
 		'counts'
 	],
-	#category : 'Yjs-Judge-Yjs-Judge',
-	#package : 'Yjs-Judge',
-	#tag : 'Yjs-Judge'
+	#category : 'Yjs-Judge',
+	#package : 'Yjs-Judge'
 }
 
 { #category : 'instance creation' }

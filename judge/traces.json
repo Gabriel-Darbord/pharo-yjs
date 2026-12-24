@@ -1,0 +1,155 @@
+{
+  "node": "v26.0.0",
+  "yjs": "13.6.33",
+  "commit": "762fa6c51605c88a05ebe5c4b9d4540caca30b97",
+  "traces": {
+    "automerge-paper": {
+      "kind": "sequential",
+      "transactions": 259778,
+      "characters": 104852,
+      "bytes": 223414,
+      "sha256": "5b1ee44ce61e094b8afd4eeca73a8f5a7541f29bacde8710806fc6117c8c1265",
+      "bytesV2": 159921,
+      "sha256V2": "7ef5186dd0b56be3629cd498cabdd695ee0ba4a3a74d059a0666dd5c9a45cde1",
+      "milliseconds": {
+        "edit": 645,
+        "write": 5,
+        "read": 9
+      },
+      "memory": 3765376
+    },
+    "seph-blog1": {
+      "kind": "sequential",
+      "transactions": 137154,
+      "characters": 56769,
+      "bytes": 217673,
+      "sha256": "2420370415b6748b0c7a4ebcfa4fc5a4919fd8c34fcc58c17f3b305861a5d730",
+      "bytesV2": 135217,
+      "sha256V2": "f13bbd8993df98a8ccf88f542c59ddb211635c90734169c76fdf4f76c9d6ecb1",
+      "milliseconds": {
+        "edit": 255,
+        "write": 4,
+        "read": 12
+      },
+      "memory": 4841688
+    },
+    "rustcode": {
+      "kind": "sequential",
+      "transactions": 36981,
+      "characters": 65218,
+      "bytes": 168507,
+      "sha256": "8295cfacdc90080ba5e630fd7aa307fb50557703986ed84bc9c8fddbbd63063b",
+      "bytesV2": 109116,
+      "sha256V2": "4bb0ae13f05897f59056b05e2003d461560bd570c74b8b75834913b921d881a5",
+      "milliseconds": {
+        "edit": 87,
+        "write": 3,
+        "read": 8
+      },
+      "memory": 2985000
+    },
+    "sveltecomponent": {
+      "kind": "sequential",
+      "transactions": 18335,
+      "characters": 18451,
+      "bytes": 62103,
+      "sha256": "4f8c69bd364dedd2a9bbe758ad814fe135f786dbe1213d61d8eb2b057225cb40",
+      "bytesV2": 36841,
+      "sha256V2": "2c09464ccb373158d26b59cc3c9a098a4320249fa6cfc699090f811dcefa0de2",
+      "milliseconds": {
+        "edit": 47,
+        "write": 4,
+        "read": 4
+      },
+      "memory": 1730872
+    },
+    "json-crdt-patch": {
+      "kind": "sequential",
+      "transactions": 18639,
+      "characters": 49302,
+      "bytes": 89205,
+      "sha256": "c9b5053fa1f5e58860f6a23ff4e89bac21e73d15e0b59b97d622a97392b39f09",
+      "bytesV2": 68924,
+      "sha256V2": "6966ac34482b1b465a6bb590cebc65cfa48d5b73c174d78c13f9c279b09fc724",
+      "milliseconds": {
+        "edit": 47,
+        "write": 2,
+        "read": 5
+      },
+      "memory": 1743264
+    },
+    "json-crdt-blog-post": {
+      "kind": "sequential",
+      "transactions": 21411,
+      "characters": 31510,
+      "bytes": 54685,
+      "sha256": "2c6a02353dedc6a792a016c2bf2b10e20ae9911ca9cf40868b9dd4ee0808a2c9",
+      "bytesV2": 43933,
+      "sha256V2": "deac860d64376df06b40ecdafddf4c6047db93b68a7f02d3a392ef1360e85755",
+      "milliseconds": {
+        "edit": 52,
+        "write": 2,
+        "read": 3
+      },
+      "memory": 1322480
+    },
+    "friendsforever_flat": {
+      "kind": "sequential",
+      "transactions": 26078,
+      "characters": 21362,
+      "bytes": 53220,
+      "sha256": "44fda4012613666dadc06c40f176b8bd5222ad29ebd488a1ffda451817a45ef4",
+      "bytesV2": 40881,
+      "sha256V2": "4ca18374b270d30faad7f7e40b1428600174f38c64ef4f6a1c9bebaa68968a4f",
+      "milliseconds": {
+        "edit": 52,
+        "write": 2,
+        "read": 4
+      },
+      "memory": 1720616
+    },
+    "clownschool_flat": {
+      "kind": "sequential",
+      "transactions": 23136,
+      "characters": 21148,
+      "bytes": 59134,
+      "sha256": "fe971167be9ea1bfd463b563b06c2b4e7bbed05a433c06ab93ce5424aea6a075",
+      "bytesV2": 42989,
+      "sha256V2": "62181c639253cbccb7dd499dce386494fada86380b31de2eb3d7f31f3b904d8e",
+      "milliseconds": {
+        "edit": 52,
+        "write": 2,
+        "read": 4
+      },
+      "memory": 1929472
+    },
+    "friendsforever": {
+      "kind": "concurrent",
+      "transactions": 26078,
+      "characters": 21362,
+      "bytes": 38745,
+      "sha256": "289d83c364362b2fb905af2dcd9c9255c26a95846aaed722956c8070dd7919d1",
+      "bytesV2": 32961,
+      "sha256V2": "f52fa065381ed5b9a0deeccf5f901b91f0b2bb65d962c78932916cab8318db86",
+      "milliseconds": {
+        "edit": 143,
+        "write": 1,
+        "read": 3
+      }
+    },
+    "clownschool": {
+      "kind": "concurrent",
+      "transactions": 23136,
+      "characters": 21148,
+      "bytes": 32913,
+      "sha256": "3ef6ad6723593ef9980331cf498a67dc73766cbb2add4f6eaaa645638598dee3",
+      "bytesV2": 28688,
+      "sha256V2": "2a6dc96a440ff2f3fafa6cfd0f8ae4e4b36f062fa483546d13163d990f86268e",
+      "milliseconds": {
+        "edit": 168,
+        "write": 1,
+        "read": 2
+      }
+    }
+  }
+}
