@@ -9,7 +9,8 @@ Class {
 	#name : 'YTextCleaner',
 	#superclass : 'Object',
 	#instVars : [
-		'transaction'
+		'transaction',
+		'cleaned'
 	],
 	#category : 'Yjs-Core-Types',
 	#package : 'Yjs-Core',
@@ -75,13 +76,15 @@ YTextCleaner >> cleanAfter: aTransaction [
 
 { #category : 'cleaning' }
 YTextCleaner >> cleanGapAround: anItem [
-	"anItem was deleted. In the gap that it leaves the last mark for each attribute is enough."
+	"anItem was deleted. In the gap that it leaves the last mark for each attribute is enough. One walk through the gap does it for all the items in it: a walk for each of them would take the square of the time where much was deleted."
 
 	| item keys |
+	(cleaned includes: anItem) ifTrue: [ ^ self ].
 	item := anItem.
 	[ item right isNotNil and: [ item right isVisible not ] ] whileTrue: [ item := item right ].
 	keys := Set new.
 	[ item isNil or: [ item isVisible ] ] whileFalse: [
+			cleaned add: item.
 			(item isDeleted not and: [ item content isFormat ]) ifTrue: [
 					(keys includes: item content key)
 						ifTrue: [ item deleteIn: transaction ]
@@ -116,6 +119,13 @@ YTextCleaner >> cleanGapFrom: aStart current: aCurrent attributesBefore: attribu
 								isBeforeCurrent ifTrue: [ self takeBack: format in: attributes before: before ] ] ].
 			item := item right ].
 	^ count
+]
+
+{ #category : 'initialization' }
+YTextCleaner >> initialize [
+
+	super initialize.
+	cleaned := IdentitySet new
 ]
 
 { #category : 'initialization' }

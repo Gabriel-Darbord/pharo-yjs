@@ -435,6 +435,24 @@ YTextTest >> testMergeOfManyUpdates [
 ]
 
 { #category : 'tests - structure' }
+YTextTest >> testMuchDeletedAtOnce [
+	"The marks between the deleted characters are cleaned in one walk. A walk for each character would run into the time limit of the test."
+
+	| document text other before |
+	document := YDocument new.
+	text := document getText: 'text'.
+	document transact: [ 50000 timesRepeat: [ text insert: 'x' at: 1 ] ].
+	text format: { ('bold' -> true) } asDictionary from: 5 to: 9.
+	other := YDocument fromUpdate: document asUpdate.
+	before := other stateVectorBytes.
+	other getText: 'text'.
+	text removeAll.
+	other applyUpdate: (document asUpdateSince: before).
+	self assertEmpty: (other getText: 'text') string.
+	self assert: other asUpdate equals: document asUpdate
+]
+
+{ #category : 'tests - structure' }
 YTextTest >> testNoFormatLeftInEmptyText [
 
 	text insert: 'ab' at: 1 attributes: self bold.
