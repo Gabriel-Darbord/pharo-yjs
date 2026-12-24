@@ -20,6 +20,8 @@ server stop.
 - `accept:` decides who may have which document.
 - `maximumMessageSize` and `maximumDocumentSize` are in bytes. The second one is for the document after the change, as `asUpdate` writes it. Who goes beyond is sent away with the code 4413.
 - `pages` answers requests that are no WebSocket.
+
+A program may ask me for a document while it holds another one, in a transaction or an observer. So whoever holds my `mutex` never waits for a document: the document comes first, then the mutex.
 "
 Class {
 	#name : 'YServer',
@@ -90,10 +92,7 @@ YServer >> address: aByteArray [
 YServer >> awarenessNamed: aString [
 	"Answer who is at a document."
 
-	^ mutex critical: [
-			  (self roomNamed: aString)
-				  keep;
-				  awareness ]
+	^ (self keepRoomNamed: aString) awareness
 ]
 
 { #category : 'private' }
@@ -112,10 +111,17 @@ YServer >> checkPort [
 YServer >> closeIfUnused: aRoom [
 	"A document that is in a folder leaves the image when nobody needs it. Without a folder only an empty one does."
 
-	aRoom isUsed ifTrue: [ ^ self ].
-	(folder isNil and: [ aRoom isEmpty not ]) ifTrue: [ ^ self ].
+	aRoom document critical: [
+		mutex critical: [ (aRoom isUsed not and: [ folder isNotNil or: [ aRoom isEmpty ] ]) ifTrue: [ self closeRoom: aRoom ] ] ]
+]
+
+{ #category : 'private' }
+YServer >> closeRoom: aRoom [
+	"Send this only while no other process may use the document or my rooms. Another room may have the name since I was stopped."
+
+	(rooms at: aRoom name ifAbsent: [ nil ]) == aRoom ifFalse: [ ^ self ].
 	aRoom leave.
-	rooms removeKey: aRoom name ifAbsent: [ ].
+	rooms removeKey: aRoom name.
 	folder ifNotNil: [ folder close: aRoom name ]
 ]
 
@@ -123,10 +129,7 @@ YServer >> closeIfUnused: aRoom [
 YServer >> documentNamed: aString [
 	"Answer the document that the clients of this name share, to read or change it here. It stays in the image until release: gives it back."
 
-	^ mutex critical: [
-			  (self roomNamed: aString)
-				  keep;
-				  document ]
+	^ (self keepRoomNamed: aString) document
 ]
 
 { #category : 'accessing' }
@@ -174,6 +177,12 @@ YServer >> isOriginAllowed: aRequest [
 YServer >> isRunning [
 
 	^ httpServer isNotNil and: [ httpServer isRunning ]
+]
+
+{ #category : 'private' }
+YServer >> keepRoomNamed: aString [
+
+	^ (mutex critical: [ (self roomNamed: aString) keep ]) getReady
 ]
 
 { #category : 'accessing' }
@@ -257,17 +266,16 @@ YServer >> port: anInteger [
 YServer >> refresh [
 	"Who says nothing any more is gone."
 
-	self roomsDo: [ :each | each awareness refresh ]
+	self roomsDo: [ :each | each refresh ]
 ]
 
 { #category : 'documents' }
 YServer >> release: aString [
 	"I need this document no more. It leaves the image when nobody is connected to it."
 
-	mutex critical: [
-			rooms at: aString ifPresent: [ :room |
-					room dismiss.
-					self closeIfUnused: room ] ]
+	| room |
+	room := mutex critical: [ (rooms at: aString ifAbsent: [ ^ self ]) dismiss ].
+	self closeIfUnused: room
 ]
 
 { #category : 'private' }
@@ -305,14 +313,14 @@ YServer >> serve: aRequest on: aWebSocket [
 { #category : 'serving' }
 YServer >> serveRoomNamed: aString on: aWebSocket [
 
-	| room connection |
-	connection := mutex critical: [
-			              room := self roomNamed: aString.
-			              room addConnectionOn: aWebSocket ].
-	[ connection run ] ensure: [
-			mutex critical: [
-					room removeConnection: connection.
-					self closeIfUnused: room ] ]
+	| room |
+	room := mutex critical: [ (self roomNamed: aString) enter ].
+	[
+		room
+			getReady;
+			serve: aWebSocket ] ensure: [
+			mutex critical: [ room exit ].
+			self closeIfUnused: room ]
 ]
 
 { #category : 'running' }
@@ -343,10 +351,7 @@ YServer >> stop [
 	self roomsDo: [ :each | each closeConnections ].
 	httpServer stop.
 	httpServer := nil.
-	mutex critical: [
-			rooms do: [ :each | each leave ].
-			rooms removeAll.
-			folder ifNotNil: [ folder close ] ]
+	self roomsDo: [ :each | each document critical: [ mutex critical: [ self closeRoom: each ] ] ]
 ]
 
 { #category : 'accessing' }

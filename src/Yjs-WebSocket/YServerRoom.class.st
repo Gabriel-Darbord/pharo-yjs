@@ -1,5 +1,7 @@
 "
 I am one document of a YServer with those who are connected to it. What one of them changes goes to the others.
+
+The server makes me while it holds its `mutex`, and may not wait for my document then. So `getReady` does the part that needs the document, after the mutex. `users` counts those who are connected or about to be. The server changes it only under its mutex, and keeps me as long as there is one.
 "
 Class {
 	#name : 'YServerRoom',
@@ -11,7 +13,8 @@ Class {
 		'awareness',
 		'connections',
 		'size',
-		'isKept'
+		'isKept',
+		'users'
 	],
 	#category : 'Yjs-WebSocket-Server',
 	#package : 'Yjs-WebSocket',
@@ -63,18 +66,14 @@ YServerRoom >> checkSizeWith: anUpdate bytes: aByteArray [
 
 { #category : 'spreading' }
 YServerRoom >> checkedSizeAfter: aByteArray [
-	"Answer how large my document will be at most after the update. One that makes it smaller is welcome in any case. The copy keeps all that my document has kept, and what the update deletes unless my document surely forgets it."
+	"Answer how large my document will be at most after the update. One that makes it smaller is welcome in any case."
 
-	| copy next |
-	copy := YDocument new.
-	copy
-		isCollecting: false;
-		applyUpdate: document asUpdate;
-		isCollecting: document mayKeepDeleted not;
-		applyUpdate: aByteArray.
-	next := copy asUpdate size.
-	next > (server maximumDocumentSize max: size) ifTrue: [ YLimitError signal: 'The document is too large' ].
-	^ next
+	| next |
+	next := (YTrialDocument of: document)
+		        applyUpdate: aByteArray;
+		        asUpdate.
+	next size > (server maximumDocumentSize max: size) ifTrue: [ YLimitError signal: 'The document is too large' ].
+	^ next size
 ]
 
 { #category : 'connections' }
@@ -101,6 +100,39 @@ YServerRoom >> document [
 	^ document
 ]
 
+{ #category : 'connections' }
+YServerRoom >> enter [
+	"Somebody is about to connect. The server does not let me go before exit."
+
+	users := users + 1
+]
+
+{ #category : 'connections' }
+YServerRoom >> exit [
+
+	users := users - 1
+]
+
+{ #category : 'initialization' }
+YServerRoom >> followDocument [
+
+	| states |
+	size := document asUpdate size.
+	states := YAwareness on: document.
+	states leave.
+	document whenUpdatedDo: [ :event | self spread: event ] for: self.
+	states whenUpdatedDo: [ :event | self spreadStates: event ] for: self.
+	awareness := states
+]
+
+{ #category : 'initialization' }
+YServerRoom >> getReady [
+	"Follow my document. Whoever got me from the server sends this before anything else."
+
+	awareness ifNotNil: [ ^ self ].
+	document critical: [ awareness ifNil: [ self followDocument ] ]
+]
+
 { #category : 'spreading' }
 YServerRoom >> hasRoomFor: anInteger [
 
@@ -116,9 +148,9 @@ YServerRoom >> isEmpty [
 
 { #category : 'accessing' }
 YServerRoom >> isUsed [
-	"Answer whether somebody is connected, or a program here has my document."
+	"Answer whether somebody is connected or about to be, or a program here has my document."
 
-	^ isKept or: [ connections isNotEmpty ]
+	^ isKept or: [ users > 0 ]
 ]
 
 { #category : 'connections' }
@@ -131,6 +163,7 @@ YServerRoom >> keep [
 YServerRoom >> leave [
 	"The server does not hold my document any more."
 
+	awareness ifNil: [ ^ self ].
 	document stopTelling: self.
 	awareness stopTelling: self
 ]
@@ -153,11 +186,26 @@ YServerRoom >> noteStates: anAwarenessEvent [
 ]
 
 { #category : 'connections' }
+YServerRoom >> refresh [
+
+	awareness ifNotNil: [ awareness refresh ]
+]
+
+{ #category : 'connections' }
 YServerRoom >> removeConnection: aConnection [
 
 	document critical: [
 			connections remove: aConnection ifAbsent: [ ^ self ].
 			awareness removeAll: aConnection clients asArray origin: nil ]
+]
+
+{ #category : 'connections' }
+YServerRoom >> serve: aWebSocket [
+	"Talk with a client until it goes."
+
+	| connection |
+	connection := self addConnectionOn: aWebSocket.
+	[ connection run ] ensure: [ self removeConnection: connection ]
 ]
 
 { #category : 'accessing' }
@@ -168,17 +216,14 @@ YServerRoom >> server [
 
 { #category : 'initialization' }
 YServerRoom >> setServer: aServer name: aString document: aDocument [
+	"The server makes me while no other process may use its rooms, so I must not wait here for the document. The rest is done by getReady."
 
 	server := aServer.
 	name := aString.
 	document := aDocument.
 	connections := OrderedCollection new.
-	isKept := false.
-	size := aDocument asUpdate size.
-	awareness := YAwareness on: aDocument.
-	awareness leave.
-	document whenUpdatedDo: [ :event | self spread: event ] for: self.
-	awareness whenUpdatedDo: [ :event | self spreadStates: event ] for: self
+	users := 0.
+	isKept := false
 ]
 
 { #category : 'spreading' }

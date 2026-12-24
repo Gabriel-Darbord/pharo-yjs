@@ -23,6 +23,12 @@ new WebsocketProvider('ws://localhost:1234', 'notes', document)
 of the server can read and change it. Read it in `critical:`, see
 [several processes](documents.md#several-processes).
 
+A transaction or an observer of one document may ask the server for another one,
+with `documentNamed:`, `awarenessNamed:`, `names` or `release:`. The clients of
+the first document wait until it ends. Two processes that each hold a document
+and ask for that of the other wait for ever, so always take several documents in
+the same order.
+
 ## Client
 
 ```smalltalk

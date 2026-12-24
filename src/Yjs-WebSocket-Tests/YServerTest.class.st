@@ -471,6 +471,58 @@ YServerTest >> testRefusedClient [
 		waitUntilSynced
 ]
 
+{ #category : 'tests - several processes' }
+YServerTest >> testServerInATransaction [
+	"A program that holds a document asks the server for others, while a client waits for that document."
+
+	| document client answers started process |
+	document := server documentNamed: 'notes'.
+	server documentNamed: 'old'.
+	started := Semaphore new.
+	process := [
+		           document transact: [
+				           started signal.
+				           300 milliSeconds wait.
+				           (document getText: 'text') add: 'Hello'.
+				           ((server documentNamed: 'log') getArray: 'log') add: 'changed'.
+				           server release: 'old'.
+				           answers := {
+					                      (server awarenessNamed: 'log') states size.
+					                      server names } ] ] fork.
+	started wait.
+	client := self unconnectedClientFor: 'notes'.
+	client connect.
+	self waitUntil: [ answers isNotNil ].
+	client waitUntilSynced.
+	self assert: answers equals: {
+			0.
+			#( 'log' 'notes' ) }.
+	self assert: (self textOf: client) string equals: 'Hello'
+]
+
+{ #category : 'tests - several processes' }
+YServerTest >> testServerInAnObserver [
+	"An observer asks the server for another document, while a client goes that has this one."
+
+	| document client isAsking |
+	document := server documentNamed: 'notes'.
+	client := self clientFor: 'notes'.
+	isAsking := false.
+	document
+		whenUpdatedDo: [ :event |
+				isAsking := true.
+				300 milliSeconds wait.
+				((server documentNamed: 'log') getArray: 'log') add: 'changed'.
+				isAsking := false ]
+		for: self.
+	[ (document getText: 'text') add: 'Hello' ] fork.
+	self waitUntil: [ isAsking ].
+	client breakConnection.
+	self waitUntil: [ isAsking not ].
+	self assert: ((server documentNamed: 'log') getArray: 'log') asArray equals: #( 'changed' ).
+	self assert: server names equals: #( 'log' 'notes' )
+]
+
 { #category : 'tests - documents' }
 YServerTest >> testServerThatStartsAgain [
 
@@ -528,6 +580,27 @@ YServerTest >> testStateGoesWithTheLastConnection [
 	self assert: (room awareness stateOf: 5) isNil
 ]
 
+{ #category : 'tests - several processes' }
+YServerTest >> testStopInATransaction [
+	"One client is there already, and one waits for the document."
+
+	| document early late isStopped |
+	document := server documentNamed: 'notes'.
+	early := self clientFor: 'notes'.
+	late := self unconnectedClientFor: 'notes'.
+	isStopped := false.
+	[
+		document transact: [
+				(document getText: 'text') add: 'Hello'.
+				late connect.
+				self waitUntil: [ late isConnected ].
+				server stop ].
+		isStopped := true ] fork.
+	self waitUntil: [ isStopped ].
+	self assertEmpty: server names.
+	self waitUntil: [ (early isConnected or: [ late isConnected ]) not ]
+]
+
 { #category : 'tests - limits' }
 YServerTest >> testTooLargeDocument [
 
@@ -571,6 +644,37 @@ YServerTest >> testTwoClients [
 	self waitUntil: [ (self textOf: there) string = 'Hello' ].
 	(self textOf: there) removeFrom: 2 to: 5.
 	self waitUntil: [ (self textOf: here) string = 'H' ]
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testUndoneContentCounts [
+	"What an undo made is never joined with its neighbour, so the document takes more bytes than another one with the same content."
+
+	| map manager client document refusal text |
+	server maximumDocumentSize: 1500.
+	document := server documentNamed: 'notes'.
+	map := document getMap: 'map'.
+	manager := YUndoManager on: map.
+	manager captureTimeout: 0.
+	manager trackedOrigins add: YServerConnection.
+	50 timesRepeat: [
+			map
+				at: 'k' put: 'aaaa';
+				removeKey: 'k'.
+			manager undo ].
+	self assert: document asUpdate size < 1500.
+	client := self unconnectedClientFor: 'notes'.
+	client whenRefusedDo: [ :event | refusal := event ].
+	client
+		connect;
+		waitUntilSynced.
+	text := self textOf: client.
+	1 to: 60 do: [ :index |
+			refusal ifNil: [
+					text add: (String new: 100 withAll: $a).
+					self waitUntil: [ refusal isNotNil or: [ (document getText: 'text') size = (index * 100) ] ].
+					self assert: document asUpdate size <= 1500 ] ].
+	self assert: refusal isNotNil
 ]
 
 { #category : 'tests - documents' }
