@@ -90,6 +90,8 @@ of a text cuts it in pieces. A change that makes a document smaller is accepted,
 also when the document is too large. What is deleted does not count, unless the
 document of the server may keep it: because it does not collect, has a
 `collectFilter:`, or has a `YUndoManager`. Then all that a change deletes counts.
+The server cannot know then how the document will be stored exactly, and counts
+the most that it can take. So a change may be refused a little before the limit.
 
 A connection that asks for too much is closed, and the others go on. So is one
 that is too slow to read what it gets, and one that says nothing any more.

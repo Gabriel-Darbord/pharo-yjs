@@ -493,6 +493,15 @@ YItem >> splitAt: anInteger in: aTransaction [
 	^ rest
 ]
 
+{ #category : 'garbage' }
+YItem >> takeMarksOf: aStruct [
+	"aStruct is the same in the document that I am copied from. What it says decides whether I can be joined with others and thrown away."
+
+	aStruct isItem ifFalse: [ ^ self ].
+	redone := aStruct redone.
+	isKept := aStruct isKept
+]
+
 { #category : 'accessing' }
 YItem >> type [
 

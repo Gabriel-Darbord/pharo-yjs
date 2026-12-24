@@ -585,6 +585,25 @@ YUndoManagerTest >> testTimeout [
 	self assert: list asArray equals: #( 100 499 500 )
 ]
 
+{ #category : 'tests' }
+YUndoManagerTest >> testTrialDocumentIsNotSmaller [
+	"An undo leaves marks that no update has. A copy without them joins more."
+
+	| map manager |
+	map := document getMap: 'map'.
+	manager := YUndoManager on: map.
+	manager captureTimeout: 0.
+	10 timesRepeat: [
+			map
+				at: 'k' put: 'aaaa';
+				removeKey: 'k'.
+			manager undo ].
+	self assert: (YDocument fromUpdate: document asUpdate) asUpdate size < document asUpdate size.
+	self assert: (YTrialDocument of: document) asUpdate size equals: document asUpdate size.
+	manager release.
+	self assert: (YTrialDocument of: document) asUpdate equals: document asUpdate
+]
+
 { #category : 'tests - text' }
 YUndoManagerTest >> testTypeInsideOfText [
 

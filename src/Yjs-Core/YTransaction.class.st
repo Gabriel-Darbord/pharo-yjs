@@ -234,6 +234,16 @@ YTransaction >> isWithWaiting [
 ]
 
 { #category : 'ending' }
+YTransaction >> join [
+	"Make one item of those that belong together."
+
+	self
+		joinDeleted;
+		joinAdded;
+		joinNoted
+]
+
+{ #category : 'ending' }
 YTransaction >> joinAdded [
 
 	afterState clientsAndClocksDo: [ :client :clock |
@@ -447,9 +457,7 @@ YTransaction >> tidyUp [
 
 	isOver := true.
 	document isCollecting ifTrue: [ self collectGarbage ].
-	self joinDeleted.
-	self joinAdded.
-	self joinNoted.
+	document isJoining ifTrue: [ self join ].
 	document checkClientIdAfter: self.
 	document tell: YTransactionCleaned in: self
 ]

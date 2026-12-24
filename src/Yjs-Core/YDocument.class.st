@@ -445,6 +445,13 @@ YDocument >> isDestroyed [
 ]
 
 { #category : 'testing' }
+YDocument >> isJoining [
+	"Answer whether items that belong together become one at the end of a transaction."
+
+	^ true
+]
+
+{ #category : 'testing' }
 YDocument >> isLoaded [
 	"Answer whether a provider brought my content."
 
