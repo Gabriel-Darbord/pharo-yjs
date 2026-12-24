@@ -25,6 +25,35 @@ YTextTest >> deltaOf: aString [
 	^ YDelta fromJsonValue: (YJsonReader valueFrom: aString)
 ]
 
+{ #category : 'private' }
+YTextTest >> growthOf: aBlock [
+	"aBlock changes a text with so many letters, and answers a block. Answer how many times as much memory that block takes for 16000 letters as for 4000. It is about 4 when each letter costs the same, and 16 when each letter copies the whole text."
+
+	| taken |
+	taken := #( 4000 16000 ) collect: [ :length |
+			         | measured before |
+			         document := YDocument new.
+			         text := document getText: 'text'.
+			         text add: (String new: length withAll: $a).
+			         measured := aBlock value: length.
+			         before := self takenBytes.
+			         measured value.
+			         self takenBytes - before ].
+	^ taken last / taken first
+]
+
+{ #category : 'private' }
+YTextTest >> growthOfUpdateWith: aBlock [
+	"Answer the growth of the memory to apply the changes that aBlock makes in a text."
+
+	^ self growthOf: [ :length |
+			  | copy update |
+			  copy := YDocument fromUpdate: document asUpdate.
+			  document transact: [ aBlock value: length ].
+			  update := document asUpdate.
+			  [ copy applyUpdate: update ] ]
+]
+
 { #category : 'tests - structure' }
 YTextTest >> itemsOf: aText [
 
@@ -58,6 +87,13 @@ YTextTest >> tableDelta [
 YTextTest >> tableDeltaWithList [
 
 	^ '[{"attributes":{"block-id":"block-28eea923-9cbb-4b6f-a950-cf7fd82bc087"},"insert":"\n"},{"attributes":{"table-col":{"width":"150"}},"insert":"\n\n\n"},{"attributes":{"block-id":"block-9144be72-e528-4f91-b0b2-82d20408e9ea","table-cell-line":{"rowspan":"1","colspan":"1","row":"row-6kv2ls","cell":"cell-apba4k"},"row":"row-6kv2ls","cell":"cell-apba4k","rowspan":"1","colspan":"1"},"insert":"\n"},{"attributes":{"block-id":"block-639adacb-1516-43ed-b272-937c55669a1c","table-cell-line":{"rowspan":"1","colspan":"1","row":"row-6kv2ls","cell":"cell-a8qf0r"},"row":"row-6kv2ls","cell":"cell-a8qf0r","rowspan":"1","colspan":"1"},"insert":"\n"},{"attributes":{"block-id":"block-6302ca4a-73a3-4c25-8c1e-b542f048f1c6","table-cell-line":{"rowspan":"1","colspan":"1","row":"row-6kv2ls","cell":"cell-oi9ikb"},"row":"row-6kv2ls","cell":"cell-oi9ikb","rowspan":"1","colspan":"1"},"insert":"\n"},{"attributes":{"block-id":"block-ceeddd05-330e-4f86-8017-4a3a060c4627","table-cell-line":{"rowspan":"1","colspan":"1","row":"row-d1sv2g","cell":"cell-dt6ks2"},"row":"row-d1sv2g","cell":"cell-dt6ks2","rowspan":"1","colspan":"1"},"insert":"\n"},{"attributes":{"block-id":"block-37b19322-cb57-4e6f-8fad-0d1401cae53f","table-cell-line":{"rowspan":"1","colspan":"1","row":"row-d1sv2g","cell":"cell-qah2ay"},"row":"row-d1sv2g","cell":"cell-qah2ay","rowspan":"1","colspan":"1"},"insert":"\n"},{"attributes":{"block-id":"block-468a69b5-9332-450b-9107-381d593de249","table-cell-line":{"rowspan":"1","colspan":"1","row":"row-d1sv2g","cell":"cell-fpcz5a"},"row":"row-d1sv2g","cell":"cell-fpcz5a","rowspan":"1","colspan":"1"},"insert":"\n"},{"attributes":{"block-id":"block-26b1d252-9b2e-4808-9b29-04e76696aa3c","table-cell-line":{"rowspan":"1","colspan":"1","row":"row-pflz90","cell":"cell-zrhylp"},"row":"row-pflz90","cell":"cell-zrhylp","rowspan":"1","colspan":"1"},"insert":"\n"},{"attributes":{"block-id":"block-6af97ba7-8cf9-497a-9365-7075b938837b","table-cell-line":{"rowspan":"1","colspan":"1","row":"row-pflz90","cell":"cell-s1q9nt"},"row":"row-pflz90","cell":"cell-s1q9nt","rowspan":"1","colspan":"1"},"insert":"\n"},{"insert":"\n","attributes":{"list":{"rowspan":"1","colspan":"1","row":"row-pflz90","cell":"cell-20b0j9","list":"bullet"},"block-id":"block-107e273e-86bc-44fd-b0d7-41ab55aca484","row":"row-pflz90","cell":"cell-20b0j9","rowspan":"1","colspan":"1"}},{"attributes":{"block-id":"block-38161f9c-6f6d-44c5-b086-54cc6490f1e3"},"insert":"\n"},{"insert":"Content after table"},{"attributes":{"block-id":"block-15630542-ef45-412d-9415-88f0052238ce"},"insert":"\n"}]'
+]
+
+{ #category : 'private' }
+YTextTest >> takenBytes [
+	"Answer how many bytes all objects took that this image ever made."
+
+	^ Smalltalk vm parameterAt: 34
 ]
 
 { #category : 'tests' }
@@ -178,6 +214,29 @@ YTextTest >> testCollectionMessages [
 	self should: [ text insert: 'x' at: 9 ] raise: SubscriptOutOfBounds.
 	text removeAll.
 	self assertEmpty: text
+]
+
+{ #category : 'tests - long texts' }
+YTextTest >> testCutTextWithPairs [
+	"Each part knows how many characters it has, also when the cut went through a character."
+
+	| content rest whole |
+	whole := String streamContents: [ :stream |
+			         stream
+				         << 'ab';
+				         nextPut: (Character value: 16r1F600);
+				         << 'cdefgh' ].
+	1 to: 9 do: [ :index |
+			content := YContentString units: (YUtf16 unitsFrom: whole).
+			rest := content splitAt: index.
+			self assert: content length equals: index.
+			self assert: rest length equals: 10 - index.
+			self assert: content characterLength equals: content string size.
+			self assert: rest characterLength equals: rest string size.
+			self assert: content string , rest string = whole equals: index ~= 3.
+			content mergeWith: rest.
+			self assert: content length equals: 10.
+			self assert: content characterLength equals: content string size ]
 ]
 
 { #category : 'tests - deltas' }
@@ -472,6 +531,18 @@ YTextTest >> testKeyThatJavaScriptLosesInFormatting [
 		isDelta: '[{"insert":"a","attributes":{"link":{"x":1}}},{"insert":{"x":1}}]'
 ]
 
+{ #category : 'tests - long texts' }
+YTextTest >> testManyCutsInALongText [
+	"The second text gets a letter before each one of its second half, and so has them at the even places."
+
+	self assert: (self growthOfUpdateWith: [ :length | 1 to: length // 2 do: [ :index | text removeAt: index ] ]) < 5.
+	self assert: text size equals: 8000.
+	self assert:
+		(self growthOfUpdateWith: [ :length | length to: length // 2 by: -1 do: [ :index | text insert: 'b' at: index ] ]) < 5.
+	self assert: text size equals: 24001.
+	self assert: (text copyFrom: 7997 to: 8003) string equals: 'aaababa'
+]
+
 { #category : 'tests - structure' }
 YTextTest >> testManyItems [
 	"Each character is an item of its own, as it stands before the one inserted last."
@@ -480,6 +551,14 @@ YTextTest >> testManyItems [
 	document transact: [ 5000 timesRepeat: [ text insert: '0' at: 1 ] ].
 	other := YDocument fromUpdateV2: document asUpdateV2.
 	self assert: (other getText: 'text') size equals: 5000
+]
+
+{ #category : 'tests - long texts' }
+YTextTest >> testManyLettersInOneTransaction [
+	"At the end of a transaction they become one item."
+
+	self assert: (self growthOf: [ :length | [ document transact: [ length timesRepeat: [ text add: 'b' ] ] ] ]) < 5.
+	self assert: text string equals: (String new: 16000 withAll: $a) , (String new: 16000 withAll: $b)
 ]
 
 { #category : 'tests - structure' }

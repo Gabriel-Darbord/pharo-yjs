@@ -24,11 +24,18 @@ YStruct class >> client: aClient clock: aClock length: aLength [
 
 { #category : 'joining' }
 YStruct >> absorb: aStruct [
-	"Take over aStruct, which follows me, if it is of my kind. Answer whether I did."
+	"Take over aStruct if it belongs to me. Answer whether I did."
 
-	self class == aStruct class ifFalse: [ ^ false ].
-	length := length + aStruct length.
+	(self canTakeOver: aStruct) ifFalse: [ ^ false ].
+	self takeOver: aStruct.
 	^ true
+]
+
+{ #category : 'joining' }
+YStruct >> canTakeOver: aStruct [
+	"Answer whether aStruct, which follows me, is of my kind, so that one struct can stand for both."
+
+	^ self class == aStruct class
 ]
 
 { #category : 'accessing' }
@@ -148,6 +155,13 @@ YStruct >> setClient: aClient clock: aClock length: aLength [
 	client := aClient.
 	clock := aClock.
 	length := aLength
+]
+
+{ #category : 'joining' }
+YStruct >> takeOver: aStruct [
+	"Stand for aStruct too. Ask canTakeOver: first."
+
+	length := length + aStruct length
 ]
 
 { #category : 'accessing' }

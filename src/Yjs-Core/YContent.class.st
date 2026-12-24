@@ -21,8 +21,9 @@ YContent class >> allFor: aCollection [
 	aCollection do: [ :each |
 			| content |
 			content := each asYjsContent.
-			(contents isNotEmpty and: [ contents last class == content class and: [ contents last mergeWith: content ] ]) ifFalse: [
-				contents add: content ] ].
+			(contents isNotEmpty and: [ contents last canMergeWith: content ])
+				ifTrue: [ contents last mergeWith: content ]
+				ifFalse: [ contents add: content ] ].
 	^ contents
 ]
 
@@ -57,6 +58,13 @@ YContent class >> readFrom: aDecoder ref: aNumber [
 	aNumber = 2 ifTrue: [ ^ YContentJson readFrom: aDecoder ].
 	aNumber = 9 ifTrue: [ ^ YContentDocument readFrom: aDecoder ].
 	YDecodeError signal: 'Unknown kind of content: ' , aNumber printString
+]
+
+{ #category : 'joining' }
+YContent >> canMergeWith: aContent [
+	"Answer whether I can take over the elements of aContent, which follows me."
+
+	^ self class == aContent class and: [ self isMergeable ]
 ]
 
 { #category : 'accessing' }
@@ -121,6 +129,13 @@ YContent >> isFormat [
 	^ false
 ]
 
+{ #category : 'joining' }
+YContent >> isMergeable [
+	"Answer whether I can hold more than one element."
+
+	^ false
+]
+
 { #category : 'testing' }
 YContent >> isText [
 
@@ -143,9 +158,9 @@ YContent >> length [
 
 { #category : 'joining' }
 YContent >> mergeWith: aContent [
-	"Take over the elements of aContent, which has my class and follows me. Answer whether I did."
+	"Take over the elements of aContent. Ask canMergeWith: first."
 
-	^ false
+	self shouldNotImplement
 ]
 
 { #category : 'obfuscating' }

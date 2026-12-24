@@ -130,16 +130,9 @@ YStructList >> initialize [
 
 { #category : 'adding' }
 YStructList >> insert: aStruct at: anInteger [
-	"The copy is needed: replaceFrom:to:with:startingAt: goes wrong when it moves elements to the right in one Array."
 
-	| tail |
 	self makeRoom.
-	tail := structs copyFrom: anInteger to: size.
-	structs
-		replaceFrom: anInteger + 1
-		to: size + 1
-		with: tail
-		startingAt: 1.
+	self moveFrom: anInteger.
 	structs at: anInteger put: aStruct.
 	size := size + 1
 ]
@@ -163,16 +156,15 @@ YStructList >> joinFromIndex: start to: end [
 
 { #category : 'joining' }
 YStructList >> joinLeftOf: anInteger [
-	"Join the struct at anInteger with the ones before it as far as they belong together. Answer how many have gone."
+	"Join the struct at anInteger with the ones before it as far as they belong together. Answer how many have gone. The first one takes over the others in their order: each step then adds a little to its end, and does not copy all that came before."
 
-	| index right left |
-	index := anInteger.
-	right := structs at: index.
-	[ index > 1 and: [ (left := structs at: index - 1) absorb: right ] ] whileTrue: [
-			right := left.
-			index := index - 1 ].
-	index < anInteger ifTrue: [ self removeFrom: index + 1 to: anInteger ].
-	^ anInteger - index
+	| first |
+	first := anInteger.
+	[ first > 1 and: [ (structs at: first - 1) canTakeOver: (structs at: first) ] ] whileTrue: [ first := first - 1 ].
+	first = anInteger ifTrue: [ ^ 0 ].
+	first + 1 to: anInteger do: [ :index | (structs at: first) takeOver: (structs at: index) ].
+	self removeFrom: first + 1 to: anInteger.
+	^ anInteger - first
 ]
 
 { #category : 'accessing' }
@@ -193,6 +185,28 @@ YStructList >> makeRoom [
 		with: structs
 		startingAt: 1.
 	structs := larger
+]
+
+{ #category : 'private' }
+YStructList >> moveFrom: anInteger [
+	"Move all the structs from there on one place to the right. replaceFrom:to:with:startingAt: goes wrong when it does so in one Array, so they go through a small one, the last ones first. A copy of all of them would be a large object for each struct that comes in."
+
+	| block end start |
+	block := Array new: (size - anInteger + 1 min: 500).
+	end := size.
+	[ end >= anInteger ] whileTrue: [
+			start := end - block size + 1 max: anInteger.
+			block
+				replaceFrom: 1
+				to: end - start + 1
+				with: structs
+				startingAt: start.
+			structs
+				replaceFrom: start + 1
+				to: end + 1
+				with: block
+				startingAt: 1.
+			end := start - 1 ]
 ]
 
 { #category : 'removing' }

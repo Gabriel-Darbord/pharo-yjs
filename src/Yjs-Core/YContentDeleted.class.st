@@ -31,6 +31,12 @@ YContentDeleted >> isCountable [
 	^ false
 ]
 
+{ #category : 'joining' }
+YContentDeleted >> isMergeable [
+
+	^ true
+]
+
 { #category : 'accessing' }
 YContentDeleted >> length [
 
@@ -40,8 +46,7 @@ YContentDeleted >> length [
 { #category : 'joining' }
 YContentDeleted >> mergeWith: aContent [
 
-	length := length + aContent length.
-	^ true
+	length := length + aContent length
 ]
 
 { #category : 'accessing' }

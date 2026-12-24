@@ -42,6 +42,12 @@ YContentAny class >> values: aCollection [
 	^ self new setValues: aCollection asOrderedCollection
 ]
 
+{ #category : 'joining' }
+YContentAny >> isMergeable [
+
+	^ true
+]
+
 { #category : 'accessing' }
 YContentAny >> length [
 
@@ -51,8 +57,7 @@ YContentAny >> length [
 { #category : 'joining' }
 YContentAny >> mergeWith: aContent [
 
-	values addAllLast: aContent values.
-	^ true
+	values addAllLast: aContent values
 ]
 
 { #category : 'obfuscating' }

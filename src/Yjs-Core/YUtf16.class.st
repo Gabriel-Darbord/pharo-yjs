@@ -22,7 +22,7 @@ Class {
 YUtf16 class >> charactersIn: units [
 	"Answer the number of characters of units. A pair counts once."
 
-	^ units size - (self pairsIn: units upTo: units size)
+	^ units size - (self pairsIn: units from: 1 to: units size)
 ]
 
 { #category : 'converting' }
@@ -85,17 +85,18 @@ YUtf16 class >> isSurrogate: aCode [
 ]
 
 { #category : 'counting' }
-YUtf16 class >> pairsIn: units upTo: size [
-	"Answer the number of whole pairs in the first size units."
+YUtf16 class >> pairsIn: units from: start to: end [
+	"Answer the number of whole pairs in a part of units."
 
 	| pairs index |
+	units isWideString ifFalse: [ ^ 0 ].
 	pairs := 0.
-	index := self indexOfFirstBeyond: 16rD7FF in: units.
-	index = 0 ifTrue: [ ^ 0 ].
-	[ index < size ] whileTrue: [
-			((self isHigh: (units at: index) asInteger) and: [ self isLow: (units at: index + 1) asInteger ]) ifTrue: [
-					pairs := pairs + 1.
-					index := index + 1 ].
+	index := start.
+	[ index < end ] whileTrue: [
+			((units basicAt: index) > 16rD7FF and: [ (self isHigh: (units basicAt: index)) and: [ self isLow: (units basicAt: index + 1) ] ])
+				ifTrue: [
+						pairs := pairs + 1.
+						index := index + 1 ].
 			index := index + 1 ].
 	^ pairs
 ]
@@ -145,17 +146,16 @@ YUtf16 class >> stringFrom: units [
 ]
 
 { #category : 'counting' }
-YUtf16 class >> unitsFor: count charactersIn: units [
-	"Answer how many units the first count characters of units take."
+YUtf16 class >> unitsFor: count charactersIn: units from: start [
+	"Answer how many units count characters take, which begin at start."
 
 	| index |
-	(self indexOfFirstBeyond: 16rD7FF in: units) = 0 ifTrue: [ ^ count ].
-	index := 0.
+	index := start.
 	count timesRepeat: [
-			index := index + 1.
-			((self isHigh: (units at: index) asInteger) and: [ index < units size and: [ self isLow: (units at: index + 1) asInteger ] ])
-				ifTrue: [ index := index + 1 ] ].
-	^ index
+			((self isHigh: (units basicAt: index)) and: [ index < units size and: [ self isLow: (units basicAt: index + 1) ] ]) ifTrue: [
+				index := index + 1 ].
+			index := index + 1 ].
+	^ index - start
 ]
 
 { #category : 'converting' }

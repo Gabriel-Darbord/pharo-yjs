@@ -59,29 +59,19 @@ YItem class >> client: aClient clock: aClock origin: aLeftId rightOrigin: aRight
 		  setContent: aContent
 ]
 
-{ #category : 'joining' }
-YItem >> absorb: anItem [
-	"Take over anItem if it follows me in every way. Answer whether I did."
-
-	(self class == anItem class and: [
-			 isDeleted = anItem isDeleted and: [
-					 (anItem follows: self) and: [
-						 redone isNil and: [
-							 anItem redone isNil and: [ content class == anItem content class and: [ content mergeWith: anItem content ] ] ] ] ] ])
-		ifFalse: [ ^ false ].
-	parent item: self takesOver: anItem.
-	anItem isKept ifTrue: [ isKept := true ].
-	right := anItem right.
-	right ifNotNil: [ right left: self ].
-	length := length + anItem length.
-	(parentSub isNotNil and: [ right isNil ]) ifTrue: [ parent itemAt: parentSub put: self ].
-	^ true
-]
-
 { #category : 'garbage' }
 YItem >> beKept: aBoolean [
 
 	isKept := aBoolean
+]
+
+{ #category : 'joining' }
+YItem >> canTakeOver: anItem [
+	"Answer whether anItem follows me in every way. What either of us has taken over already makes no difference."
+
+	^ self class == anItem class and: [
+			  isDeleted = anItem isDeleted and: [
+				  (anItem follows: self) and: [ redone isNil and: [ anItem redone isNil and: [ content canMergeWith: anItem content ] ] ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -500,6 +490,18 @@ YItem >> takeMarksOf: aStruct [
 	aStruct isItem ifFalse: [ ^ self ].
 	redone := aStruct redone.
 	isKept := aStruct isKept
+]
+
+{ #category : 'joining' }
+YItem >> takeOver: anItem [
+
+	content mergeWith: anItem content.
+	parent item: self takesOver: anItem.
+	anItem isKept ifTrue: [ isKept := true ].
+	right := anItem right.
+	right ifNotNil: [ right left: self ].
+	length := length + anItem length.
+	(parentSub isNotNil and: [ right isNil ]) ifTrue: [ parent itemAt: parentSub put: self ]
 ]
 
 { #category : 'accessing' }
