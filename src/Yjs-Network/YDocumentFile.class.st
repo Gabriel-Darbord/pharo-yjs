@@ -1,6 +1,8 @@
 "
 I am the file of one document in a YDocumentFolder. Each update is added at my end, with its size and a checksum in front. When I have grown by much I am written anew, with one update that holds everything.
 
+An update may come before another one that it needs. The document keeps it without announcing a change, and I write it too. `waitingStructs` and `waitingDeletions` are what the document kept when I looked last.
+
 What cannot be read is left out: the last update, when the image or the computer stopped while it was written, or one that the disk spoiled. Then `isDamaged` is true, and the file as it was is kept beside me, under a name that ends in `.damaged`.
 
 - `growth` is the number of bytes after which I am written anew, at least as many as the document had then.
@@ -18,7 +20,9 @@ Class {
 		'isDamaged',
 		'growth',
 		'isBehind',
-		'session'
+		'session',
+		'waitingStructs',
+		'waitingDeletions'
 	],
 	#category : 'Yjs-Network-Storage',
 	#package : 'Yjs-Network',
@@ -59,6 +63,17 @@ YDocumentFile >> append: aByteArray [
 	stream flush.
 	isBehind := false.
 	size := size + aByteArray size + 8
+]
+
+{ #category : 'writing' }
+YDocumentFile >> appendWaiting [
+	"Write what the document keeps for later, when that changed."
+
+	| store |
+	store := document store.
+	(store pendingStructs == waitingStructs and: [ store pendingDeletions = waitingDeletions ]) ifTrue: [ ^ self ].
+	document waitingUpdate ifNotNil: [ :update | self append: update ].
+	self noteWaiting
 ]
 
 { #category : 'reading' }
@@ -164,11 +179,22 @@ YDocumentFile >> nextFile [
 	^ file parent / (file basename , '.next')
 ]
 
+{ #category : 'writing' }
+YDocumentFile >> noteWaiting [
+
+	waitingStructs := document store pendingStructs.
+	waitingDeletions := document store pendingDeletions
+]
+
 { #category : 'opening' }
 YDocumentFile >> open [
 
-	self load.
-	document whenUpdatedDo: [ :event | self append: event update ] for: self
+	self
+		load;
+		noteWaiting.
+	document
+		whenUpdatedDo: [ :event | self append: event update ] for: self;
+		when: YTransactionCleaned do: [ :event | self appendWaiting ] for: self
 ]
 
 { #category : 'writing' }
@@ -183,7 +209,7 @@ YDocumentFile >> read [
 	"Apply all the updates. Many small ones become one."
 
 	| updates isNew |
-	isNew := document stateVector isEmpty.
+	isNew := document stateVector isEmpty and: [ document isWaiting not ].
 	session := Smalltalk session.
 	updates := self updatesIn: (file binaryReadStreamDo: [ :input | input upToEnd ]).
 	document transact: [ updates do: [ :each | self apply: each ] ] origin: self.

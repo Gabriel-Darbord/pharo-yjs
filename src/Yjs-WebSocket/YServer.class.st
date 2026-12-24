@@ -18,7 +18,7 @@ server stop.
 - `folder` is where the documents are kept, a YDocumentFolder. Without one they are only in the image.
 - Only this computer can connect, until `address` says otherwise, and a web page only when it comes from this computer, until `origins` says otherwise.
 - `accept:` decides who may have which document.
-- `maximumMessageSize` and `maximumDocumentSize` are in bytes. Who goes beyond is sent away with the code 4413.
+- `maximumMessageSize` and `maximumDocumentSize` are in bytes. The second one is for the document after the change, as `asUpdate` writes it. Who goes beyond is sent away with the code 4413.
 - `pages` answers requests that are no WebSocket.
 "
 Class {

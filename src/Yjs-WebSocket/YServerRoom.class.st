@@ -32,6 +32,17 @@ YServerRoom >> addConnectionOn: aWebSocket [
 	^ document critical: [ connections add: (YServerConnection room: self webSocket: aWebSocket) ]
 ]
 
+{ #category : 'spreading' }
+YServerRoom >> applyUpdate: aByteArray from: aConnection [
+	"Take over a change, if my document does not become too large by it."
+
+	| update |
+	update := YUpdate fromBytes: aByteArray.
+	document critical: [
+			self checkSizeWith: update bytes: aByteArray.
+			document apply: update origin: aConnection ]
+]
+
 { #category : 'accessing' }
 YServerRoom >> awareness [
 
@@ -39,15 +50,30 @@ YServerRoom >> awareness [
 ]
 
 { #category : 'spreading' }
-YServerRoom >> checkSize: anInteger [
-	"Signal an error when my document would have too many bytes with so many more. Its size is measured again only then, as what was deleted takes no place."
+YServerRoom >> checkSizeWith: anUpdate bytes: aByteArray [
+	"Signal an error when my document would have too many bytes after the update. `size` is never less than what it has. It is measured again only when it says that there is too little room, and what the update really does is tried on a copy only when there still is."
 
-	size := size + anInteger.
-	size <= server maximumDocumentSize ifTrue: [ ^ self ].
-	size := document asUpdate size + anInteger.
-	size <= server maximumDocumentSize ifTrue: [ ^ self ].
-	size := size - anInteger.
-	YLimitError signal: 'The document is too large'
+	| growth |
+	growth := aByteArray size + (YUpdateGrowth of: anUpdate in: document).
+	(self hasRoomFor: growth) ifFalse: [ size := document asUpdate size ].
+	size := (self hasRoomFor: growth)
+		        ifTrue: [ size + growth ]
+		        ifFalse: [ self checkedSizeAfter: aByteArray ]
+]
+
+{ #category : 'spreading' }
+YServerRoom >> checkedSizeAfter: aByteArray [
+	"Answer how large my document will be after the update. One that makes it smaller is welcome in any case."
+
+	| copy next |
+	copy := YDocument new.
+	copy
+		isCollecting: document isCollecting;
+		applyUpdate: document asUpdate;
+		applyUpdate: aByteArray.
+	next := copy asUpdate size.
+	next > (server maximumDocumentSize max: size) ifTrue: [ YLimitError signal: 'The document is too large' ].
+	^ next
 ]
 
 { #category : 'connections' }
@@ -74,11 +100,17 @@ YServerRoom >> document [
 	^ document
 ]
 
+{ #category : 'spreading' }
+YServerRoom >> hasRoomFor: anInteger [
+
+	^ size + anInteger <= server maximumDocumentSize
+]
+
 { #category : 'accessing' }
 YServerRoom >> isEmpty [
-	"Answer whether nobody ever changed my document."
+	"Answer whether nobody ever changed my document, and it keeps nothing for later."
 
-	^ document stateVector isEmpty
+	^ document stateVector isEmpty and: [ document isWaiting not ]
 ]
 
 { #category : 'accessing' }
@@ -106,6 +138,17 @@ YServerRoom >> leave [
 YServerRoom >> name [
 
 	^ name
+]
+
+{ #category : 'spreading' }
+YServerRoom >> noteStates: anAwarenessEvent [
+	"A client belongs to the connection that told of it last, and goes with it."
+
+	(connections includes: anAwarenessEvent origin) ifFalse: [ ^ self ].
+	connections do: [ :each |
+			each == anAwarenessEvent origin
+				ifTrue: [ each noteStates: anAwarenessEvent ]
+				ifFalse: [ each forgetStates: anAwarenessEvent ] ]
 ]
 
 { #category : 'connections' }
@@ -139,8 +182,9 @@ YServerRoom >> setServer: aServer name: aString document: aDocument [
 
 { #category : 'spreading' }
 YServerRoom >> spread: anUpdatedEvent [
-	"Send a change to all but the one it is from."
+	"Send a change to all but the one it is from. A change of the server itself was not counted before."
 
+	(connections includes: anUpdatedEvent origin) ifFalse: [ size := size + (anUpdatedEvent update size * YUpdateGrowth bytesOfPart) ].
 	connections do: [ :each | each == anUpdatedEvent origin ifFalse: [ each sendUpdate: anUpdatedEvent update ] ]
 ]
 
@@ -148,7 +192,6 @@ YServerRoom >> spread: anUpdatedEvent [
 YServerRoom >> spreadStates: anAwarenessEvent [
 	"Send the states to all. Whoever told one gets it back: y-websocket sees from it that the connection is alive."
 
-	connections do: [ :each |
-			each == anAwarenessEvent origin ifTrue: [ each noteStates: anAwarenessEvent ].
-			each sendStatesOf: anAwarenessEvent clients ]
+	self noteStates: anAwarenessEvent.
+	connections do: [ :each | each sendStatesOf: anAwarenessEvent clients ]
 ]

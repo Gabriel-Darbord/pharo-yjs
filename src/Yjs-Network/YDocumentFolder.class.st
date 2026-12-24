@@ -10,7 +10,7 @@ folder close.
 ((YDocumentFolder on: directory) open: 'notes') in: [ :document | (document getText: 'text') string ]. ""'Hello'""
 ```
 
-Each document has a file of its own, a YDocumentFile. Only one image at a time may use a folder.
+Each document has a file of its own, a YDocumentFile. An update that waits for another one is in it too. Only one image at a time may use a folder.
 "
 Class {
 	#name : 'YDocumentFolder',

@@ -43,6 +43,13 @@ YServerConnection >> fail: anError with: anInteger reason: aString [
 	webSocket closeWith: anInteger reason: aString
 ]
 
+{ #category : 'receiving' }
+YServerConnection >> forgetStates: anAwarenessEvent [
+	"These clients came over another connection. A client that connects again may be there before the server knows that its old connection is over."
+
+	clients removeAllFoundIn: anAwarenessEvent clients
+]
+
 { #category : 'running' }
 YServerConnection >> handle: aByteArray [
 	"Whoever sends bytes that are no message is sent away."
@@ -60,14 +67,14 @@ YServerConnection >> noteStates: anAwarenessEvent [
 
 	clients
 		addAll: anAwarenessEvent added;
+		addAll: anAwarenessEvent updated;
 		removeAllFoundIn: anAwarenessEvent removed
 ]
 
 { #category : 'receiving' }
 YServerConnection >> receiveUpdate: aByteArray [
 
-	room checkSize: aByteArray size.
-	super receiveUpdate: aByteArray
+	room applyUpdate: aByteArray from: self
 ]
 
 { #category : 'running' }

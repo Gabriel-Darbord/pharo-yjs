@@ -89,7 +89,7 @@ YDocumentFolderTest >> testFailedWrite [
 	file := folder fileOf: 'notes'.
 	(file instVarNamed: #stream) close.
 	file instVarNamed: #stream put: (ReadStream on: #[  ]).
-	self should: [ text add: 'b' ] raise: Error.
+	self should: [ text add: 'b' ] raise: ShouldNotImplement.
 	file instVarNamed: #stream put: nil.
 	text add: 'c'.
 	self openFolder.
@@ -235,6 +235,52 @@ YDocumentFolderTest >> testStopBetweenTheStepsOfARewrite [
 	directory / 'notes.yjs' renameTo: 'notes.yjs.next'.
 	self openFolder.
 	self assert: (self textOf: 'notes') equals: 'Hello'
+]
+
+{ #category : 'tests' }
+YDocumentFolderTest >> testUpdateBeforeTheOneItNeeds [
+	"The document cannot use it yet and announces nothing. It is in the file all the same, whether the folder was closed or the image just stopped."
+
+	| updates source text |
+	updates := OrderedCollection new.
+	source := YDocument new.
+	source whenUpdatedDo: [ :event | updates add: event update ].
+	text := source getText: 'text'.
+	text
+		add: 'a';
+		add: 'b';
+		removeAt: 1.
+	{
+		[ folder close ].
+		[ ] } do: [ :end |
+			updates allButFirst do: [ :each | (folder open: 'notes') applyUpdate: each ].
+			end value.
+			self openFolder.
+			self assert: (folder open: 'notes') isWaiting.
+			self assertEmpty: (self textOf: 'notes').
+			(folder open: 'notes') applyUpdate: updates first.
+			self deny: (folder open: 'notes') isWaiting.
+			self assert: (self textOf: 'notes') equals: 'b'.
+			folder remove: 'notes' ]
+]
+
+{ #category : 'tests' }
+YDocumentFolderTest >> testWaitingUpdateIsWrittenOnce [
+
+	| updates source document size |
+	updates := OrderedCollection new.
+	source := YDocument new.
+	source whenUpdatedDo: [ :event | updates add: event update ].
+	(source getArray: 'list')
+		add: 1;
+		add: 2.
+	document := folder open: 'notes'.
+	document applyUpdate: updates second.
+	size := (folder fileOf: 'notes') size.
+	document
+		transact: [ ];
+		applyUpdate: #[ 0 0 ].
+	self assert: (folder fileOf: 'notes') size equals: size
 ]
 
 { #category : 'running' }

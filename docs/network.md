@@ -84,6 +84,11 @@ server accept: [ :request :name |
 	(request uri queryAt: 'token' ifAbsent: [ '' ]) = 'the secret' ]
 ```
 
+The size of a document is the one after the change, as `asUpdate` writes it. A
+small message can make a document much larger, because a deletion in the middle
+of a text cuts it in pieces. A change that makes a document smaller is accepted,
+also when the document is too large.
+
 A connection that asks for too much is closed, and the others go on. So is one
 that is too slow to read what it gets, and one that says nothing any more.
 
@@ -111,6 +116,7 @@ are lost when it ends.
 
 - Each change is written at once, at the end of the file. A file that has grown
   is written anew, in one piece.
+- An update that waits for another one is in the file too.
 - When the computer stops while something is written, only that last change is
   lost.
 - When a part of a file is damaged, the rest is read, and the file as it was is

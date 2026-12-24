@@ -26,6 +26,12 @@ YServerTest >> clientFor: aString [
 ]
 
 { #category : 'running' }
+YServerTest >> roomNamed: aString [
+
+	^ (server instVarNamed: #rooms) at: aString
+]
+
+{ #category : 'running' }
 YServerTest >> setUp [
 
 	super setUp.
@@ -113,6 +119,20 @@ YServerTest >> testChangeInTheServer [
 	self waitUntil: [ (self textOf: client) string = 'Hello' ]
 ]
 
+{ #category : 'tests - limits' }
+YServerTest >> testChangesInTheServerCount [
+
+	| client refusal |
+	server maximumDocumentSize: 1000.
+	client := self clientFor: 'notes'.
+	client whenRefusedDo: [ :event | refusal := event ].
+	((server documentNamed: 'notes') getText: 'text') add: (String new: 900 withAll: $a).
+	self waitUntil: [ (self textOf: client) size = 900 ].
+	(self textOf: client) add: (String new: 200 withAll: $b).
+	self waitUntil: [ refusal isNotNil ].
+	self assert: refusal code equals: 4413
+]
+
 { #category : 'tests - documents' }
 YServerTest >> testChangesWithoutConnection [
 	"Both ends go on alone and are the same in the end."
@@ -128,6 +148,78 @@ YServerTest >> testChangesWithoutConnection [
 	(self textOf: there) add: '2'.
 	here connect.
 	self waitUntil: [ (self textOf: here) string = '1ab2' and: [ (self textOf: there) string = '1ab2' ] ]
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testConnectAgainAtOnce [
+	"The process of the first connection ends, and only the second one goes on."
+
+	| here there |
+	here := self clientFor: 'notes'.
+	there := self clientFor: 'notes'.
+	here awareness localStateAt: 'name' put: 'Ada'.
+	3 timesRepeat: [
+			here
+				disconnect;
+				connect ].
+	here waitUntilSynced.
+	self waitUntil: [ (self roomNamed: 'notes') connections size = 2 ].
+	(self textOf: there) add: 'a'.
+	self waitUntil: [ (self textOf: here) string = 'a' ].
+	self waitUntil: [ (there awareness stateOf: here awareness clientId) isNotNil ].
+	here release.
+	self waitUntil: [ (self roomNamed: 'notes') connections size = 1 ].
+	(self textOf: there) add: 'b'.
+	self waitUntil: [ ((server documentNamed: 'notes') getText: 'text') string = 'ab' ].
+	self assert: (self textOf: here) string equals: 'a'.
+	self assert: (there awareness stateOf: here awareness clientId) isNil
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testDeletionsThatMakeTheDocumentLarger [
+	"A deletion is a small message, but it cuts the text in pieces."
+
+	| client text refusal |
+	server maximumDocumentSize: 134.
+	client := self unconnectedClientFor: 'notes'.
+	client document clientId: 7.
+	client whenRefusedDo: [ :event | refusal := event ].
+	client
+		connect;
+		waitUntilSynced.
+	text := self textOf: client.
+	text add: (String new: 100 withAll: $a).
+	self waitUntil: [ ((server documentNamed: 'notes') getText: 'text') size = 100 ].
+	self assert: refusal isNil.
+	client document transact: [ 90 to: 10 by: -10 do: [ :index | text removeAt: index ] ].
+	self waitUntil: [ refusal isNotNil ].
+	self assert: refusal code equals: 4413.
+	self assert: ((server documentNamed: 'notes') getText: 'text') size equals: 100
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testDocumentThatWaitsIsKept [
+	"Nothing can be read in it yet, but it is not empty."
+
+	| client updates source |
+	updates := OrderedCollection new.
+	source := YDocument new.
+	source whenUpdatedDo: [ :event | updates add: event update ].
+	(source getText: 'text')
+		add: 'a';
+		add: 'b'.
+	client := self unconnectedClientFor: 'notes'.
+	client document applyUpdate: updates second.
+	client
+		connect;
+		waitUntilSynced.
+	self waitUntil: [ (self roomNamed: 'notes') document isWaiting ].
+	client disconnect.
+	self waitUntil: [ (self roomNamed: 'notes') connections isEmpty ].
+	client := self clientFor: 'notes'.
+	self assert: client document isWaiting.
+	client document applyUpdate: updates first.
+	self assert: (self textOf: client) string equals: 'ab'
 ]
 
 { #category : 'tests - documents' }
@@ -168,6 +260,19 @@ YServerTest >> testFolder [
 	self assert: (self textOf: (self clientFor: 'notes')) string equals: 'Hello'
 ]
 
+{ #category : 'tests - limits' }
+YServerTest >> testFullDocumentCanBeMadeSmaller [
+
+	| client |
+	server maximumDocumentSize: 1000.
+	client := self clientFor: 'notes'.
+	(self textOf: client) add: (String new: 950 withAll: $a).
+	(self textOf: client) removeFrom: 1 to: 900.
+	(self textOf: client) add: (String new: 100 withAll: $b).
+	self waitUntil: [ ((server documentNamed: 'notes') getText: 'text') size = 150 ].
+	self assert: client isConnected
+]
+
 { #category : 'tests - documents' }
 YServerTest >> testLateClientGetsAll [
 
@@ -175,9 +280,9 @@ YServerTest >> testLateClientGetsAll [
 	here := self clientFor: 'notes'.
 	(self textOf: here) add: 'Hello'.
 	here disconnect.
-	self waitUntil: [ here isConnected not ].
+	self deny: here isConnected.
 	there := self clientFor: 'notes'.
-	self assert: (self textOf: there) string equals: 'Hello'
+	self waitUntil: [ (self textOf: there) string = 'Hello' ]
 ]
 
 { #category : 'tests - documents' }
@@ -272,6 +377,31 @@ YServerTest >> testSlowClientIsSentAway [
 	self waitUntil: [ (server instVarNamed: #rooms) values first connections size = 1 ].
 	self assert: here isConnected.
 	socket break
+]
+
+{ #category : 'tests - awareness' }
+YServerTest >> testStateGoesWithTheLastConnection [
+	"A client that connects again may be there before the server knows that the first connection is over."
+
+	| state room first second |
+	server documentNamed: 'notes'.
+	room := self roomNamed: 'notes'.
+	state := YAwareness on: (YDocument new
+			          clientId: 5;
+			          yourself).
+	first := room addConnectionOn: YWebSocket new.
+	second := room addConnectionOn: YWebSocket new.
+	{
+		first.
+		second } do: [ :each |
+			state renew.
+			room awareness applyUpdate: state asUpdate origin: each.
+			self assert: each clients asArray equals: #( 5 ) ].
+	self assertEmpty: first clients.
+	room removeConnection: first.
+	self assert: (room awareness stateOf: 5) isNotNil.
+	room removeConnection: second.
+	self assert: (room awareness stateOf: 5) isNil
 ]
 
 { #category : 'tests - limits' }

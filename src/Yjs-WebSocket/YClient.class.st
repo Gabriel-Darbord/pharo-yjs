@@ -25,7 +25,6 @@ Class {
 		'document',
 		'awareness',
 		'peer',
-		'process',
 		'ticker',
 		'shouldConnect',
 		'status',
@@ -33,7 +32,8 @@ Class {
 		'maximumDelay',
 		'maximumMessageSize',
 		'lastError',
-		'announcer'
+		'announcer',
+		'turn'
 	],
 	#category : 'Yjs-WebSocket-Client',
 	#package : 'Yjs-WebSocket',
@@ -77,11 +77,13 @@ YClient >> breakConnection [
 YClient >> connect [
 	"Connect in a process of mine, and again whenever the connection ends."
 
+	| current |
 	shouldConnect ifTrue: [ ^ self ].
 	shouldConnect := true.
 	attempts := 0.
+	current := turn := turn + 1.
 	awareness localState ifNil: [ awareness localState: OrderedDictionary new ].
-	process := [ self run ] forkAt: Processor lowIOPriority named: 'Yjs client'.
+	[ self run: current ] forkAt: Processor lowIOPriority named: 'Yjs client'.
 	ticker := [
 		          [
 			          3 seconds wait.
@@ -90,14 +92,15 @@ YClient >> connect [
 
 { #category : 'running' }
 YClient >> disconnect [
-	"End the connection and do not begin it again."
+	"End the connection and do not begin it again. The process that serves it takes leave of the server by itself, and what it still reads is not for me any more."
 
+	| last |
 	shouldConnect ifFalse: [ ^ self ].
 	shouldConnect := false.
 	ticker terminate.
-	peer ifNotNil: [ :current | current close ] ifNil: [
-			process terminate.
-			self beStatus: #disconnected ]
+	last := peer.
+	self noteEnd.
+	last ifNotNil: [ last close ]
 ]
 
 { #category : 'accessing' }
@@ -111,6 +114,7 @@ YClient >> initialize [
 
 	super initialize.
 	shouldConnect := false.
+	turn := 0.
 	status := #disconnected.
 	attempts := 0.
 	maximumDelay := 2500.
@@ -123,6 +127,13 @@ YClient >> initialize [
 YClient >> isConnected [
 
 	^ status = #connected
+]
+
+{ #category : 'private' }
+YClient >> isCurrent: anInteger [
+	"Answer whether the process of this turn is to go on. Each `connect` begins a turn, and the process of the one before may need a moment to end."
+
+	^ shouldConnect and: [ turn = anInteger ]
 ]
 
 { #category : 'accessing' }
@@ -171,12 +182,18 @@ YClient >> name [
 ]
 
 { #category : 'private' }
-YClient >> noteEndOf: aWebSocketOrNil [
+YClient >> noteEnd [
 	"The others may still be there, but I do not know it any more."
 
 	peer := nil.
 	awareness removeAll: (awareness clients copyWithout: awareness clientId) origin: self.
-	self beStatus: #disconnected.
+	self beStatus: #disconnected
+]
+
+{ #category : 'private' }
+YClient >> noteEndOf: aWebSocketOrNil [
+
+	self noteEnd.
 	aWebSocketOrNil ifNil: [ ^ self ].
 	(shouldConnect and: [ aWebSocketOrNil closeCode between: 4400 and: 4499 ]) ifFalse: [ ^ self ].
 	shouldConnect := false.
@@ -197,6 +214,17 @@ YClient >> noteSynced [
 
 	attempts := 0.
 	announcer announce: (YClientSynced client: self)
+]
+
+{ #category : 'private' }
+YClient >> openWebSocket [
+
+	^ (YWebSocket to: self url config: [ :http |
+				   http
+					   timeout: 10;
+					   enforceHttpSuccess: false ])
+		  maximumMessageSize: maximumMessageSize;
+		  yourself
 ]
 
 { #category : 'printing' }
@@ -228,34 +256,31 @@ YClient >> release [
 ]
 
 { #category : 'private' }
-YClient >> run [
+YClient >> run: anInteger [
 
-	[ shouldConnect ] whileTrue: [
+	[ self isCurrent: anInteger ] whileTrue: [
 			self beStatus: #connecting.
-			self runConnection.
-			attempts := attempts + 1.
-			shouldConnect ifTrue: [ (((2 raisedTo: (attempts min: 20)) * 100 min: maximumDelay) max: 1) milliSeconds wait ] ]
+			self runConnection: anInteger.
+			(self isCurrent: anInteger) ifTrue: [
+					attempts := attempts + 1.
+					(((2 raisedTo: (attempts min: 20)) * 100 min: maximumDelay) max: 1) milliSeconds wait ] ]
 ]
 
 { #category : 'private' }
-YClient >> runConnection [
-	"Serve one connection until it ends."
+YClient >> runConnection: anInteger [
+	"Serve one connection until it ends. I may have been disconnected while it began: then it is no longer wanted."
 
 	| webSocket |
 	lastError := nil.
 	[
-		webSocket := YWebSocket to: self url config: [ :http |
-				             http
-					             timeout: 10;
-					             enforceHttpSuccess: false ].
-		webSocket maximumMessageSize: maximumMessageSize.
+		webSocket := self openWebSocket.
+		(self isCurrent: anInteger) ifFalse: [ ^ webSocket refuseWith: 1000 reason: '' ].
 		peer := YClientPeer client: self webSocket: webSocket.
-		shouldConnect ifTrue: [
-				self beStatus: #connected.
-				peer run ] ]
+		self beStatus: #connected.
+		peer run ]
 		on: Error
-		do: [ :error | lastError := error ].
-	self noteEndOf: webSocket
+		do: [ :error | (self isCurrent: anInteger) ifTrue: [ lastError := error ] ].
+	(self isCurrent: anInteger) ifTrue: [ self noteEndOf: webSocket ]
 ]
 
 { #category : 'private' }
