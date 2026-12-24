@@ -16,6 +16,19 @@ content, the same formatting, the same deleted elements.
 This holds between Pharo and Yjs too, and for the same steps both write the same
 bytes. [How it is checked](checks.md) tells how that is tested.
 
+There is **one exception**, and Yjs has it too. JavaScript counts an emoji as two
+units. A delta in units that *keeps* only the first of them, such as
+`[{"retain": 1}]` before `🚀abc`, cuts the emoji in this copy: the text is `��abc`
+from then on. No event and no update tells of it, so the others still have
+`🚀abc`. Both have the same state vector, so neither finds that something is
+missing, and an exchange of updates does not make them the same again.
+A delta that inserts or deletes in the middle of an emoji is no problem, because
+its update cuts the emoji in every copy.
+
+Only `applyUnitDelta:` can do this. All other messages count characters. Give it
+only deltas that begin and end each step between two characters, as editors
+make them.
+
 ## What is not promised
 
 **That the result is what people wanted.** The copies agree, but nobody asked

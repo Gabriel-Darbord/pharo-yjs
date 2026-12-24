@@ -84,7 +84,7 @@ YText >> applyDelta: aDelta inUnits: aBoolean [
 
 { #category : 'deltas' }
 YText >> applyUnitDelta: aDelta [
-	"Do the same with a delta that counts UTF-16 units, such as one from a web editor."
+	"Do the same with a delta that counts UTF-16 units, such as one from a web editor. It must not keep half of a character that takes two units: as in Yjs, that cuts the character in this copy only, and the copies do not become the same again."
 
 	self applyDelta: aDelta inUnits: true
 ]

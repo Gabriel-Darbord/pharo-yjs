@@ -564,6 +564,25 @@ YTextTest >> testPairCutInTwo [
 				self assert: (texts first string includes: (Character value: 16rFFFD)) ]
 ]
 
+{ #category : 'tests' }
+YTextTest >> testPairCutWithoutAnUpdate [
+	"Yjs does the same: a delta in units that keeps half of a pair cuts it here only. No update tells it, so the copies stay different, although their state vectors are equal. See docs/convergence.md. The messages that count characters cannot do it."
+
+	| rocket halves copy |
+	rocket := String with: (Character value: 16r1F680).
+	halves := String new: 2 withAll: (Character value: 16rFFFD).
+	copy := YDocument new getText: 'text'.
+	document whenUpdatedDo: [ :event | copy document applyUpdate: event update ].
+	text add: rocket , 'abc'.
+	text applyUnitDelta: (self deltaOf: '[{"retain":1}]').
+	self assert: text string equals: halves , 'abc'.
+	self assert: copy string equals: rocket , 'abc'.
+	self assert: copy document stateVector equals: document stateVector.
+	text applyUnitDelta: (self deltaOf: '[{"retain":1},{"retain":1},{"insert":"X"}]').
+	self assert: text string equals: halves , 'Xabc'.
+	self assert: copy string equals: rocket , 'Xabc'
+]
+
 { #category : 'tests - structure' }
 YTextTest >> testRandomPositions [
 

@@ -84,3 +84,6 @@ document. Yjs writes the sign � for each half, and so does this library. In Ph
 is inside a character, so the `delta` of an event says that the emoji was deleted,
 and that two � were inserted. Applied to the old text, it always gives the new
 one. `unitDelta` is as in Yjs, and says nothing about the emoji.
+
+Do not cut an emoji with `applyUnitDelta:`. In one case the copies do not become
+the same any more, see [what is promised](convergence.md#what-is-promised).
