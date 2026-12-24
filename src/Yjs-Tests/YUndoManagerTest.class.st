@@ -469,6 +469,28 @@ YUndoManagerTest >> testRemovedKeys [
 ]
 
 { #category : 'tests - scope and steps' }
+YUndoManagerTest >> testRestoredTextInAnotherOrder [
+	"Yjs does the same: an undo that brings back a text together with its place can put a piece between the wrong neighbours, when a part of the text had been restored before. The copies then have it in another order, although their state vectors are equal. See docs/convergence.md."
+
+	| map manager copy |
+	map := document getMap: 'map'.
+	copy := YDocument new getMap: 'map'.
+	document whenUpdatedDo: [ :event | copy document applyUpdate: event update ].
+	manager := self stepwise: map.
+	map at: 'text' put: (YText with: 'abc').
+	(map at: 'text') removeFrom: 2 to: 3.
+	manager undo.
+	(map at: 'text') insert: 'X' at: 3.
+	map removeKey: 'text'.
+	manager undo.
+	self assert: (map at: 'text') string equals: 'abXc'.
+	self assert: (copy at: 'text') string equals: 'acbX'.
+	self assert: copy document stateVector equals: document stateVector.
+	map at: 'text' put: (map at: 'text') copy.
+	self assert: (copy at: 'text') string equals: 'abXc'
+]
+
+{ #category : 'tests - scope and steps' }
 YUndoManagerTest >> testScope [
 
 	| list first second one both |

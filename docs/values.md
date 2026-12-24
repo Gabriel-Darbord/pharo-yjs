@@ -86,4 +86,4 @@ and that two � were inserted. Applied to the old text, it always gives the new
 one. `unitDelta` is as in Yjs, and says nothing about the emoji.
 
 Do not cut an emoji with `applyUnitDelta:`. In one case the copies do not become
-the same any more, see [what is promised](convergence.md#what-is-promised).
+the same any more, see [the exceptions](convergence.md#two-exceptions).

@@ -16,6 +16,8 @@ I follow the transactions whose origin is one of `trackedOrigins`, or an instanc
 
 Changes that follow each other within `captureTimeout` milliseconds are one step. Send stopCapturing to begin a new one. What a step needs is kept in the document until the step is forgotten.
 
+An undo that brings back a type which stood in another one can leave the copies with another order in it, as in Yjs. `docs/convergence.md` tells when.
+
 Announcements: YUndoStepAdded, YUndoStepUpdated, YUndoStepDone and YUndoStepsCleared, by when:do:.
 
 Reference: `UndoManager.js` of Yjs 13.6.33 (MIT licence, Kevin Jahns).

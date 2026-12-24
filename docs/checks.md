@@ -56,6 +56,13 @@ A program with a difference says its seed. This runs it again:
 YJudgeProgram run: 42 on: (YJudge port: 45017)
 ```
 
+In a few programs, the copies stay different in Yjs too, see
+[the exceptions](convergence.md#two-exceptions). When the copies are different in
+the end, the program runs again with a twin for each copy. If Pharo and Yjs then
+do the same after every step, and the copies still do not become the same,
+`runFrom:to:on:` does not count it. `isApartInYjs` tells it for one program, such
+as the one with the seed 404568.
+
 Two tests make a mistake on purpose, a lost update and a changed text, and check
 that the judge sees it.
 

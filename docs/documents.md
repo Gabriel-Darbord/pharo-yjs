@@ -166,6 +166,9 @@ text string. "'theirs mine'"
 Changes within half a second are one step, see `captureTimeout:` and
 `stopCapturing`.
 
+An undo that brings back a text which stood in another type has a fault that comes
+from Yjs, see [the exceptions](convergence.md#two-exceptions).
+
 ## Cursors
 
 An index is wrong as soon as somebody types before it. A `YRelativePosition`

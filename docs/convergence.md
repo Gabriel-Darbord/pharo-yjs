@@ -3,7 +3,8 @@
 ## What is promised
 
 When two copies have received the same updates, they hold the same: the same
-content, the same formatting, the same deleted elements.
+content, the same formatting, the same deleted elements. There are
+[two exceptions](#two-exceptions).
 
 - The **order** of the updates makes no difference. An update that comes before
   one that it needs waits until that one is there. `isWaiting` tells it.
@@ -16,18 +17,35 @@ content, the same formatting, the same deleted elements.
 This holds between Pharo and Yjs too, and for the same steps both write the same
 bytes. [How it is checked](checks.md) tells how that is tested.
 
-There is **one exception**, and Yjs has it too. JavaScript counts an emoji as two
-units. A delta in units that *keeps* only the first of them, such as
-`[{"retain": 1}]` before `🚀abc`, cuts the emoji in this copy: the text is `��abc`
-from then on. No event and no update tells of it, so the others still have
-`🚀abc`. Both have the same state vector, so neither finds that something is
+## Two exceptions
+
+In two cases, copies that have received the same updates are not the same. Yjs
+13.6.33 has both, and this library writes the same bytes as Yjs, so it has them
+too. The copies have the same state vector, so neither finds that something is
 missing, and an exchange of updates does not make them the same again.
-A delta that inserts or deletes in the middle of an emoji is no problem, because
-its update cuts the emoji in every copy.
+
+**A delta in units that keeps half of an emoji.** JavaScript counts an emoji as
+two units. `[{"retain": 1}]` before `🚀abc` cuts the emoji in this copy: the text
+is `��abc` from then on. No event and no update tells of it, so the others still
+have `🚀abc`. A delta that inserts or deletes in the middle of an emoji is no
+problem, because its update cuts the emoji in every copy.
 
 Only `applyUnitDelta:` can do this. All other messages count characters. Give it
 only deltas that begin and end each step between two characters, as editors
 make them.
+
+**An undo that brings back a text together with its place.** A text stands in a
+map, a list or an element. A part of it was deleted and came back by an undo.
+Then somebody inserts something in that part, the whole text is removed from its
+place, and an undo brings it back. This undo can give a piece of the text the
+wrong neighbours. In the copy that did the undo, the text is as it was, such as
+`abXc`, and another copy can have `acbX`. The same can happen to a list or an
+element that stands in another type.
+
+It cannot happen to the types that you get from the document by a name, nor when
+the `YUndoManager` is for the text alone and not for the type that holds it. To
+make the copies the same again, put a copy of the text in its place:
+`map at: 'text' put: (map at: 'text') copy`.
 
 ## What is not promised
 

@@ -21,7 +21,8 @@ Class {
 		'updates',
 		'waiting',
 		'fault',
-		'steps'
+		'steps',
+		'hasOnlyTwins'
 	],
 	#category : 'Yjs-Judge',
 	#package : 'Yjs-Judge'
@@ -36,12 +37,17 @@ YJudgeProgram class >> run: anInteger on: aJudge [
 
 { #category : 'running' }
 YJudgeProgram class >> runFrom: first to: last on: aJudge [
-	"Run many programs. Answer the seeds of those that made a difference, with what was different."
+	"Run many programs. Answer the seeds of those that made a difference between Pharo and Yjs, with what was different. A program whose copies stay different in Yjs too is none of them, see docs/convergence.md."
 
 	| differences |
 	differences := OrderedCollection new.
 	first to: last do: [ :seed |
-			[ self run: seed on: aJudge ]
+			| program |
+			program := self seed: seed on: aJudge.
+			[
+				[ program run ]
+					on: YJudgeDivergence
+					do: [ :divergence | program isApartInYjs ifFalse: [ divergence pass ] ] ]
 				on: Error
 				do: [ :error | differences add: seed -> error description ] ].
 	^ differences
@@ -86,7 +92,7 @@ YJudgeProgram >> compare [
 	states := copies collectWithIndex: [ :each :index | self ask: 'state' of: index ].
 	states allButFirst do: [ :each |
 			#( 'content' 'xml' 'vector' 'snapshot' 'snapshotV2' ) do: [ :aspect |
-				YJudgeDifference check: (each at: aspect) against: (states first at: aspect) for: 'In the end: ' , aspect ] ].
+				YJudgeDivergence check: (each at: aspect) against: (states first at: aspect) for: 'In the end: ' , aspect ] ].
 	collecting withIndexDo: [ :each :index | each ifFalse: [ self ask: 'history' of: index ] ]
 ]
 
@@ -102,6 +108,7 @@ YJudgeProgram >> copyOf: kind at: index client: anInteger [
 	| here there |
 	here := YJudgeCopy client: anInteger gc: (collecting at: index).
 	there := YJudgeNodeCopy on: judge index: index - 1.
+	hasOnlyTwins ifTrue: [ ^ YJudgeTwinCopy here: here there: there ].
 	kind = #pharo ifTrue: [ ^ here ].
 	kind = #node ifTrue: [ ^ there ].
 	^ YJudgeTwinCopy here: here there: there
@@ -213,6 +220,19 @@ YJudgeProgram >> give: anUpdate version: anInteger to: index [
 		at: index
 ]
 
+{ #category : 'testing' }
+YJudgeProgram >> isApartInYjs [
+	"Answer whether the copies stay different in Yjs too. For this I run again, with each copy in Pharo and in Yjs: the two must do the same after each step, and still the copies do not become the same."
+
+	^ [
+		  (self class seed: seed on: judge)
+			  onlyTwins;
+			  run.
+		  false ]
+		  on: YJudgeDivergence
+		  do: [ true ]
+]
+
 { #category : 'making' }
 YJudgeProgram >> kind: aString value: anObject [
 
@@ -320,6 +340,13 @@ YJudgeProgram >> node: depth [
 		  yourself
 ]
 
+{ #category : 'running' }
+YJudgeProgram >> onlyTwins [
+	"Have each copy both in Pharo and in Yjs."
+
+	hasOnlyTwins := true
+]
+
 { #category : 'making' }
 YJudgeProgram >> operation [
 
@@ -394,6 +421,7 @@ YJudgeProgram >> setSeed: anInteger judge: aJudge [
 	judge := aJudge.
 	random := YJudgeRandom seed: seed.
 	updates := OrderedCollection new.
+	hasOnlyTwins := false.
 	steps := random oneOf: #( 4 10 20 40 80 )
 ]
 

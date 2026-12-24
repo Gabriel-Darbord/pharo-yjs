@@ -87,6 +87,18 @@ YJudgeTest >> testChangedTextIsCaught [
 ]
 
 { #category : 'tests' }
+YJudgeTest >> testCopiesThatStayDifferentInYjs [
+	"In this program an undo of Yjs brings back a text, and not every copy has it in the same order. See docs/convergence.md."
+
+	| program |
+	program := YJudgeProgram seed: 404568 on: judge.
+	self should: [ program run ] raise: YJudgeDivergence.
+	self assert: program isApartInYjs.
+	self assertEmpty: (YJudgeProgram runFrom: 404568 to: 404568 on: judge).
+	self deny: (YJudgeProgram seed: 1 on: judge) isApartInYjs
+]
+
+{ #category : 'tests' }
 YJudgeTest >> testLostUpdateIsCaught [
 	"A program that loses its last updates does not always lose something that shows."
 
