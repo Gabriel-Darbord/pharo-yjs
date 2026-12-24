@@ -75,8 +75,10 @@ YJudgeSession >> finish [
 
 	copies do: [ :each | self ask: 'restore' of: each ].
 	self wait: 'to be connected' until: [ copies allSatisfy: [ :each | self ask: 'isSynced' of: each ] ].
-	copies do: [ :each | self let: each say: self lastWord ].
-	self wait: 'for the last word of all' until: [ copies allSatisfy: [ :each | (self lastWordsIn: each) >= writers ] ].
+	self wait: 'for the last word of all' until: [
+			self sayLastWord.
+			copies allSatisfy: [ :each | (self lastWordsIn: each) >= writers ] ].
+	self sayLastWord.
 	self wait: 'to be the same' until: [ (copies collect: [ :each | self contentsOf: each ] as: Set) size = 1 ].
 	^ self stateAfterRest
 ]
@@ -136,6 +138,13 @@ YJudgeSession >> runFor: aDuration [
 				  self step.
 				  (random below: pause) milliSeconds wait ].
 		  self finish ] ensure: [ copies do: [ :each | self ask: 'leave' of: each ] ]
+]
+
+{ #category : 'running' }
+YJudgeSession >> sayLastWord [
+	"A copy whose connection was cut forgets what the others said, and hears it only when they say it again. So I say it until I have heard everybody, and once more for those who came back last."
+
+	copies do: [ :each | self let: each say: self lastWord ]
 ]
 
 { #category : 'initialization' }

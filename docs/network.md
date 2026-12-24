@@ -61,6 +61,10 @@ Editors in web pages often look for `user`, with `name` and `color`, and for
 `cursor`. Everybody can write what they want in their state, so do not use it to
 decide what somebody may do.
 
+A client whose connection was cut forgets who was here. When it is back, it sees
+each of the others when they next tell their state: at once when they change it,
+and otherwise within about 20 seconds. `y-websocket` does the same.
+
 ## What the server protects against
 
 | What | At first | Change it with |
