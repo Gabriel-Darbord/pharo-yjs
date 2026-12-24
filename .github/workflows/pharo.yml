@@ -1,0 +1,53 @@
+name: Pharo
+
+# Runs the tests on one version of Pharo, for the workflows that call it, with a
+# short comparison with the unmodified Yjs in Node: random programs, sessions
+# through both servers and some recordings of real typing.
+on:
+  workflow_call:
+    inputs:
+      smalltalk:
+        description: The version of Pharo, as smalltalkCI names it.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hpi-swa/setup-smalltalkCI@c0a3a3b942ac515b6c3846ca2f65802d353757ef # 1.6.3
+        with:
+          smalltalk-image: ${{ inputs.smalltalk }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install Yjs and bring the recordings
+        run: npm ci --ignore-scripts && node traces.mjs download
+        working-directory: judge
+      - name: Start the judge
+        run: |
+          nohup node judge.mjs 45017 > judge.log 2>&1 &
+          for _ in $(seq 50); do grep -q 45017 judge.log && exit 0; sleep 0.2; done
+          cat judge.log; exit 1
+        working-directory: judge
+      # Metacello loads the dependency from GitHub, under its rate limit.
+      - run: smalltalkci -s ${{ inputs.smalltalk }}
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          YJS_REPOSITORY: ${{ github.workspace }}
+          YJS_JUDGE_PORT: 45017
+          YJS_JUDGE_PROGRAMS: 1000
+          YJS_JUDGE_SECONDS: 20
+          YJS_TRACES: ${{ github.workspace }}/judge/traces
+          YJS_TRACES_NAMES: sveltecomponent json-crdt-blog-post friendsforever clownschool
+        timeout-minutes: 20
+      - name: Show what the judge said
+        if: failure()
+        run: cat judge/judge.log

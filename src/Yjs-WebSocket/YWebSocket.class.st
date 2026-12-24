@@ -120,7 +120,7 @@ YWebSocket >> handleControlFrame: aFrame [
 	self sendFrame: ZnWebSocketFrame close
 ]
 
-{ #category : 'initialize-release' }
+{ #category : 'initialization' }
 YWebSocket >> initialize [
 
 	super initialize.

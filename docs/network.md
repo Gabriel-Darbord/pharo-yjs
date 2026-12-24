@@ -1,0 +1,136 @@
+# Client, server and files
+
+Load the group `Network` for this page.
+
+## Server
+
+```st
+YServer new
+	folder: 'documents' asFileReference;
+	start
+```
+
+The server listens on port 1234 of this computer. The path of the address is the
+name of the document, so `ws://localhost:1234/notes` is for the document
+`notes`. In a web page, the unmodified `y-websocket` connects to it:
+
+```js
+const document = new Y.Doc()
+new WebsocketProvider('ws://localhost:1234', 'notes', document)
+```
+
+`documentNamed:` answers a document that people are editing, so that the program
+of the server can read and change it. Read it in `critical:`, see
+[several processes](documents.md#several-processes).
+
+## Client
+
+```smalltalk
+| server document client |
+server := YServer new port: 0; start.
+document := YDocument new.
+client := YClient document: document url: server url name: 'notes'.
+client connect; waitUntilSynced.
+(document getText: 'text') add: 'Hello'.
+client disconnect.
+server stop
+```
+
+The client works with `YServer`, and with the server of
+`@y/websocket-server`. When the connection breaks it tries again, and waits longer
+each time. The document can be changed all the time.
+
+`whenStatusChangedDo:`, `whenSyncedDo:` and `whenRefusedDo:` tell what happens.
+`queryAt:put:` adds something to the address, such as a token that the server
+wants to see.
+
+## Who is here
+
+`client awareness` holds a small state for each person: a name, a colour, a
+cursor. It is not part of the document, and it is gone when the person is.
+
+```smalltalk
+| document awareness |
+document := YDocument new.
+awareness := YAwareness on: document.
+awareness localStateAt: 'user' put: { 'name' -> 'Ada' } asDictionary.
+awareness states size. "1"
+```
+
+Editors in web pages often look for `user`, with `name` and `color`, and for
+`cursor`. Everybody can write what they want in their state, so do not use it to
+decide what somebody may do.
+
+## What the server protects against
+
+| What | At first | Change it with |
+| --- | --- | --- |
+| Who can reach it | only programs on this computer | `address:` |
+| Which web pages may connect | only pages from this computer | `origins:` |
+| Who may have which document | everybody who reaches it | `accept:` |
+| Size of a message | 16 MB | `maximumMessageSize:` |
+| Size of a document | 64 MB | `maximumDocumentSize:` |
+
+`accept:` gets the request and the name of the document:
+
+```smalltalk
+| server |
+server := YServer new.
+server accept: [ :request :name |
+	(request uri queryAt: 'token' ifAbsent: [ '' ]) = 'the secret' ]
+```
+
+A connection that asks for too much is closed, and the others go on. So is one
+that is too slow to read what it gets, and one that says nothing any more.
+
+There is no TLS and no list of users. Before other computers can connect, put a
+proxy with TLS before the server, and use `accept:`.
+
+| Code | Why the server closed the connection |
+| --- | --- |
+| 1001 | the server stops |
+| 1011 | the server failed, see `whenErrorDo:` |
+| 4400 | the message was not understood |
+| 4403 | `accept:` said no |
+| 4413 | the message or the document is too large |
+
+A page from a site that may not connect gets the answer 403, and no connection.
+
+A client does not try again after a code from 4400 to 4499, as `y-websocket`
+does.
+
+## Files
+
+`YDocumentFolder` keeps each document in a file, and the server uses one when it
+has a `folder`. Without one, the documents are in the memory of the image, and
+are lost when it ends.
+
+- Each change is written at once, at the end of the file. A file that has grown
+  is written anew, in one piece.
+- When the computer stops while something is written, only that last change is
+  lost.
+- When a part of a file is damaged, the rest is read, and the file as it was is
+  kept with the ending `.damaged`.
+- Only one image may use a folder at a time.
+
+A document that nobody uses leaves the memory of the server, and stays in its
+file.
+
+These files are for this library. To give a document to another program, write
+`document asUpdate` in a file.
+
+## Other ways to send bytes
+
+`YPeer` has the protocol without a network. Give it a block that sends bytes, and
+give it the bytes that come:
+
+```smalltalk
+| here there left right |
+here := YDocument new.
+there := YDocument new.
+(here getText: 'text') add: 'Hello'.
+left := YPeer on: here sending: [ :bytes | right receive: bytes ].
+right := YPeer on: there sending: [ :bytes | left receive: bytes ].
+right sendStateVector.
+(there getText: 'text') string. "'Hello'"
+```

@@ -1,0 +1,118 @@
+# How it is checked
+
+Yjs is the judge. There is no written standard for its format, so a copy in Pharo
+is right when it does what the unmodified package from npm does.
+
+## The tests
+
+Load the groups `Tests` and `NetworkTests`, and run the tests as always. They
+need no Node and no network, except connections inside of the computer.
+
+The tests of Yjs have their counterparts here, in the package `Yjs-Tests`. The
+comment of each class names the file that it follows. `YCompatibilityTest` reads
+the documents that Yjs 13.2 wrote. These tests of Yjs have none:
+
+| Test of Yjs | Why |
+| --- | --- |
+| `PermanentUserData` | This class is not part of this library. |
+| Random programs (`Repeat...`) | The judge below runs them, beside Yjs. |
+| `StructReferences` | It checks a table of functions. `testKindsOfContent` reads and writes each kind of content. |
+| `FailsObjectManipulationInDevMode` | Yjs freezes objects, and this library copies them. |
+| `BestCase` | It measures how JavaScript allocates objects. |
+| `CustomTypings` | It checks types of TypeScript. |
+| `EmptyTypeScope` | A `YUndoManager` here always begins with a type or a document. |
+| `toDOM` | There is no DOM in Pharo. |
+| Large documents | They are here with fewer elements, and real texts are below. |
+
+Yjs has two events that are left out here, `beforeAllTransactions` and
+`beforeObserverCalls`, because other events tell the same.
+
+## The judge
+
+The folder `judge` has a program for Node that runs Yjs and does what Pharo tells
+it. Its packages are pinned by `package-lock.json`.
+
+```sh
+cd judge
+npm ci
+node judge.mjs 45017
+```
+
+The group `Judge` has the other half. Set the environment variable
+`YJS_JUDGE_PORT` to the port before you start the image, and run `YJudgeTest`.
+
+**Random programs.** Each seed gives one program. It has several copies of a
+document, some in Pharo and some in Yjs. They change all the types, with
+formatting, nested types and undo. Their updates come late, twice, merged, in
+another order, or in the other version of the format. In the end all the copies
+must have the same content, state vector and deleted set, and write the same
+bytes. Some copies are twins: one in Pharo and one in Yjs with the same client
+number, which take the same steps. After each step they must have sent the same
+bytes and told their observers the same.
+
+A program with a difference says its seed. This runs it again:
+
+```st
+YJudgeProgram run: 42 on: (YJudge port: 45017)
+```
+
+Two tests make a mistake on purpose, a lost update and a changed text, and check
+that the judge sees it.
+
+**Sessions.** Copies in Pharo, with `YClient`, and in Node, with `y-websocket`,
+type at the same time through a server: first the one of `@y/websocket-server`,
+then `YServer`. Their connections are cut and restored. In the end all must be
+the same.
+
+| Variable | Meaning |
+| --- | --- |
+| `YJS_JUDGE_PORT` | where the judge is; without it these tests are skipped |
+| `YJS_JUDGE_PROGRAMS` | how many random programs run |
+| `YJS_JUDGE_SEED` | the first seed |
+| `YJS_JUDGE_SECONDS` | how long a session is |
+
+`YJudgeSession` lets several images take part in one session. Its comment shows
+how.
+
+## Real typing
+
+The [editing traces](https://github.com/josephg/editing-traces) are recordings of
+how people wrote real texts, key by key, alone or together. Pharo and Yjs write
+them again. Both must end in the text of the recording, with the same bytes in
+both versions of the format.
+
+```sh
+node judge/traces.mjs download
+```
+
+brings the recordings, and checks that they are the ones we know. Set
+`YJS_TRACES` to the folder `judge/traces`, and run `YTraceTest`.
+`YJS_TRACES_NAMES` says which ones, with spaces between them.
+
+`node judge/traces.mjs` runs Yjs, and writes `judge/traces.json`. The results are
+in [Time and memory](performance.md).
+
+The recordings have the licence CC BY 4.0. They are by Joseph Gentle, Martin
+Kleppmann (`automerge-paper`) and Vadim Dalecky (`json-crdt-patch` and
+`json-crdt-blog-post`). They are not in this repository.
+
+## Bad bytes
+
+`YDamage` damages good updates at random, and gives them to documents. Each one
+must give a `YError`, or a document that can be read and written, in a limited
+time. The tests run a few. This runs many:
+
+```st
+(YDamage seed: 1) run: 100000
+```
+
+## This documentation
+
+The examples in the comments of the classes are run by the tests. So are the ones
+in these pages, when `YJS_REPOSITORY` names the folder of the repository.
+
+## On GitHub
+
+Every pull request runs all of this on Linux, with fewer programs, shorter
+sessions and the small recordings. Pharo 13 and 14 must pass. Pharo 15 is still
+in development and may break for other reasons, so it runs as an optional check.

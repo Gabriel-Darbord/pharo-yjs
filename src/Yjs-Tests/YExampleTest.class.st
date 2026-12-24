@@ -30,18 +30,25 @@ YExampleTest >> checkedLine: aString [
 
 { #category : 'running' }
 YExampleTest >> codeIn: aString [
-	"Answer the text of each fenced block."
+	"Answer the text of each fenced block that is there to run."
 
 	| blocks block |
 	blocks := OrderedCollection new.
 	aString lines do: [ :line |
 			(line beginsWith: '```')
 				ifTrue: [
-						block ifNil: [ block := OrderedCollection new ] ifNotNil: [
-								blocks add: (String cr join: block).
+						block ifNil: [ block := OrderedCollection with: line ] ifNotNil: [
+								(self isToRun: block removeFirst) ifTrue: [ blocks add: (String cr join: block) ].
 								block := nil ] ]
 				ifFalse: [ block ifNotNil: [ block add: line ] ] ].
 	^ blocks
+]
+
+{ #category : 'running' }
+YExampleTest >> isToRun: aString [
+	"Answer whether the block that begins with this line is an example, and nothing that only the reader should do."
+
+	^ aString = '```smalltalk'
 ]
 
 { #category : 'running' }

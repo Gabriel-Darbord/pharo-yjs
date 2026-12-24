@@ -1,3 +1,6 @@
+"
+I test the history of a document that is written down from the moment when a YHistory was made.
+"
 Class {
 	#name : 'YHistoryTest',
 	#superclass : 'TestCase',

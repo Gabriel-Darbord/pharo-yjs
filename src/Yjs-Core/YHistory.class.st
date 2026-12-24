@@ -124,7 +124,7 @@ YHistory >> size [
 	^ entries size
 ]
 
-{ #category : 'accessing' }
+{ #category : 'recording' }
 YHistory >> stop [
 	"What I have stays readable."
 
