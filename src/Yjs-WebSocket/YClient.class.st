@@ -288,7 +288,7 @@ YClient >> send: anUpdatedEvent [
 
 	| current |
 	current := peer.
-	(current isNil or: [ current == anUpdatedEvent origin ]) ifFalse: [ current sendUpdate: anUpdatedEvent update ]
+	(current isNotNil and: [ anUpdatedEvent isNewFor: current ]) ifTrue: [ current sendUpdate: anUpdatedEvent update ]
 ]
 
 { #category : 'private' }

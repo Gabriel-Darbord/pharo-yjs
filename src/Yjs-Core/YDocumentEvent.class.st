@@ -33,6 +33,13 @@ YDocumentEvent >> document [
 	^ document
 ]
 
+{ #category : 'testing' }
+YDocumentEvent >> isNewFor: anObject [
+	"Answer whether anObject may not know all that happened, so that an update must go to it. The origin of a change knows it, unless something that had waited in the document came with it."
+
+	^ self origin ~~ anObject or: [ transaction isWithWaiting ]
+]
+
 { #category : 'accessing' }
 YDocumentEvent >> origin [
 	"Answer what the code that made the change told about where it comes from."

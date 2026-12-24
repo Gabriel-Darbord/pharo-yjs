@@ -250,6 +250,39 @@ YUpdateTest >> testStateVectorStopsAtAGap [
 	self assert: vector equals: (YDocument fromUpdate: updates first) stateVectorBytes
 ]
 
+{ #category : 'tests' }
+YUpdateTest >> testWhoNeedsTheUpdate [
+	"The origin of a change knows it, but not what had waited in the document and came in with it. That holds for a deletion too."
+
+	| source updates new |
+	source := YDocument new.
+	updates := OrderedCollection new.
+	source whenUpdatedDo: [ :event | updates add: event update ].
+	(source getText: 'text')
+		add: 'a';
+		add: 'b';
+		removeAt: 1.
+	{
+		{
+			1.
+			#( false ) }.
+		{
+			2.
+			#( true ) }.
+		{
+			3.
+			#( true ) } } do: [ :each |
+			| document |
+			document := YDocument new.
+			each first = 1 ifFalse: [ document applyUpdate: (updates at: each first) ].
+			new := OrderedCollection new.
+			document whenUpdatedDo: [ :event |
+					self assert: (event isNewFor: #somebody).
+					new add: (event isNewFor: #sender) ].
+			document applyUpdate: updates first origin: #sender.
+			self assert: new asArray equals: each second ]
+]
+
 { #category : 'asserting' }
 YUpdateTest >> updatesOf: aDocument during: aBlock [
 

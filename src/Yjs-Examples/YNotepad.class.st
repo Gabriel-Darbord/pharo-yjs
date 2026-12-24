@@ -91,8 +91,8 @@ YNotepad >> connectPresenters [
 
 	shared critical: [
 			copy applyUpdate: shared asUpdate.
-			shared whenUpdatedDo: [ :event | event origin == self ifFalse: [ self later: [ self receive: event update ] ] ] for: self ].
-	copy whenUpdatedDo: [ :event | event origin == self ifFalse: [ shared applyUpdate: event update origin: self ] ] for: self.
+			shared whenUpdatedDo: [ :event | (event isNewFor: self) ifTrue: [ self later: [ self receive: event update ] ] ] for: self ].
+	copy whenUpdatedDo: [ :event | (event isNewFor: self) ifTrue: [ shared applyUpdate: event update origin: self ] ] for: self.
 	self show.
 	text whenTextChangedDo: [ :string | self type: string ]
 ]

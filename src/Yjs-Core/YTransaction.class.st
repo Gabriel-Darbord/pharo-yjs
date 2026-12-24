@@ -26,7 +26,8 @@ Class {
 		'loadedDocuments',
 		'needsFormattingCleanup',
 		'isOver',
-		'cutPairs'
+		'cutPairs',
+		'isWithWaiting'
 	],
 	#category : 'Yjs-Core-Document',
 	#package : 'Yjs-Core',
@@ -87,6 +88,12 @@ YTransaction >> beRemote [
 	"The changes come from another copy of the document."
 
 	isLocal := false
+]
+
+{ #category : 'noting' }
+YTransaction >> beWithWaiting [
+
+	isWithWaiting := true
 ]
 
 { #category : 'accessing' }
@@ -219,6 +226,13 @@ YTransaction >> isOver [
 	^ isOver
 ]
 
+{ #category : 'testing' }
+YTransaction >> isWithWaiting [
+	"Answer whether something that had arrived too early could be used now. Then I changed more than what my origin asked for."
+
+	^ isWithWaiting
+]
+
 { #category : 'ending' }
 YTransaction >> joinAdded [
 
@@ -349,6 +363,7 @@ YTransaction >> setDocument: aDocument origin: anObject isLocal: aBoolean [
 	parentChanges := OrderedIdentityDictionary new.
 	itemsToMerge := OrderedCollection new.
 	needsFormattingCleanup := false.
+	isWithWaiting := false.
 	isOver := false
 ]
 

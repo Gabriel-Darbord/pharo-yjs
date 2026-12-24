@@ -16,7 +16,9 @@ here whenUpdatedDo: [ :event | there applyUpdate: event update ].
 - `document whenUpdatedDo: [ :event | event update ]` gives each change as it
   happens.
 - `document applyUpdate: bytes` takes one. With `origin:`, the observers can
-  tell where it came from, and you do not send it back.
+  tell where it came from. `event isNewFor: origin` answers whether you must send
+  the update there all the same: it is so when something that had waited in the
+  document came in with it.
 
 Send only what is missing with a **state vector**, which says how much a copy
 has from each client:

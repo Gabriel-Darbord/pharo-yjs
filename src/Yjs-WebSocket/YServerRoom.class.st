@@ -182,10 +182,10 @@ YServerRoom >> setServer: aServer name: aString document: aDocument [
 
 { #category : 'spreading' }
 YServerRoom >> spread: anUpdatedEvent [
-	"Send a change to all but the one it is from. A change of the server itself was not counted before."
+	"Send a change to all who may not know it. A change of the server itself was not counted before."
 
 	(connections includes: anUpdatedEvent origin) ifFalse: [ size := size + (anUpdatedEvent update size * YUpdateGrowth bytesOfPart) ].
-	connections do: [ :each | each == anUpdatedEvent origin ifFalse: [ each sendUpdate: anUpdatedEvent update ] ]
+	connections do: [ :each | (anUpdatedEvent isNewFor: each) ifTrue: [ each sendUpdate: anUpdatedEvent update ] ]
 ]
 
 { #category : 'spreading' }

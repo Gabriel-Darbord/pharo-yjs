@@ -463,6 +463,52 @@ YServerTest >> testTwoClients [
 	self waitUntil: [ (self textOf: here) string = 'H' ]
 ]
 
+{ #category : 'tests - documents' }
+YServerTest >> testWaitingChangeReachesTheClientThatEndsTheWait [
+	"The server has an update that waits for another one. Whoever sends that one does not know the first."
+
+	| updates source early late |
+	updates := OrderedCollection new.
+	source := YDocument new.
+	source whenUpdatedDo: [ :event | updates add: event update ].
+	(source getText: 'text')
+		add: 'a';
+		add: 'b';
+		removeAt: 1.
+	#( 2 3 ) do: [ :index |
+			| name |
+			name := index printString.
+			late := self clientFor: name.
+			early := self unconnectedClientFor: name.
+			early document applyUpdate: (updates at: index).
+			early
+				connect;
+				waitUntilSynced.
+			self waitUntil: [ (self roomNamed: name) document isWaiting ].
+			late document applyUpdate: updates first.
+			self waitUntil: [ (self roomNamed: name) document isWaiting not ].
+			self waitUntil: [ (YSnapshot of: late document) = (YSnapshot of: (self roomNamed: name) document) ].
+			self assert: (YSnapshot of: early document) equals: (YSnapshot of: late document) ]
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testWaitingChangeReachesTheServer [
+	"The same the other way round: the client has an update that waits, and the server sends the one that ends the wait."
+
+	| updates source client |
+	updates := OrderedCollection new.
+	source := YDocument new.
+	source whenUpdatedDo: [ :event | updates add: event update ].
+	(source getText: 'text')
+		add: 'a';
+		add: 'b'.
+	client := self clientFor: 'notes'.
+	client document applyUpdate: updates second.
+	(server documentNamed: 'notes') applyUpdate: updates first.
+	self waitUntil: [ (self textOf: client) string = 'ab' ].
+	self waitUntil: [ ((server documentNamed: 'notes') getText: 'text') string = 'ab' ]
+]
+
 { #category : 'running' }
 YServerTest >> textOf: aClient [
 

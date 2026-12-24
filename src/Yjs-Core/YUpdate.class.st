@@ -229,9 +229,12 @@ YUpdate >> deleteIn: aTransaction [
 	early := aTransaction delete: deletions.
 	earlier := aTransaction store pendingDeletions.
 	earlier ifNotNil: [
+			| rest |
+			rest := aTransaction delete: earlier.
+			rest = earlier ifFalse: [ aTransaction beWithWaiting ].
 			early := YDeleteSet merge: {
 					         early.
-					         (aTransaction delete: earlier) } ].
+					         rest } ].
 	^ early isEmpty ifFalse: [ early ]
 ]
 
@@ -273,7 +276,9 @@ YUpdate >> integrateIn: aTransaction [
 	hasArrived := store hasMissingArrived.
 	integrator hasRest ifTrue: [ store addPendingStructs: integrator restBytes missing: integrator missing ].
 	store pendingDeletions: (self deleteIn: aTransaction).
-	hasArrived ifTrue: [ (self class fromBytesV2: store takePendingStructs) integrateIn: aTransaction ]
+	hasArrived ifFalse: [ ^ self ].
+	aTransaction beWithWaiting.
+	(self class fromBytesV2: store takePendingStructs) integrateIn: aTransaction
 ]
 
 { #category : 'printing' }
