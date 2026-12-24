@@ -34,3 +34,10 @@ Object >> asYjsTextContent [
 
 	^ YContentEmbed value: (YValue jsonFrom: self)
 ]
+
+{ #category : '*Yjs-Core' }
+Object >> claimYjsPlaceIn: aSet [
+	"I am going into a shared document. A value can stand in many places. What can stand in one place only notes itself in aSet, and refuses when it is there already."
+
+	
+]

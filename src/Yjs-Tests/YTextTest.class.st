@@ -562,6 +562,38 @@ YTextTest >> testRemoveKeepsAttributes [
 	self assert: text asDelta isDelta: '[{"insert":"Text"},{"insert":"\n","attributes":{"title":true}}]'
 ]
 
+{ #category : 'tests' }
+YTextTest >> testSameTypeTwiceBeforeADocument [
+	"A text that is in no document yet can get a type twice, also when it was removed in between. The document refuses the text, and nothing changes."
+
+	{
+		[ :new :type |
+			new
+				insert: type at: 1;
+				insert: type at: 1 ].
+		[ :new :type |
+			new
+				insert: type at: 1;
+				removeAt: 1;
+				insert: type at: 1 ].
+		[ :new :type |
+			new
+				insert: type at: 1;
+				attributeAt: 'type' put: type ].
+		[ :new :type |
+			| subdocument |
+			subdocument := YDocument new.
+			new
+				attributeAt: 'one' put: subdocument;
+				attributeAt: 'two' put: subdocument ] } do: [ :each |
+			| map new |
+			map := YDocument new getMap: 'map'.
+			new := YText new.
+			each value: new value: YMap new.
+			self should: [ map at: 'text' put: new ] raise: YError.
+			self assertEmpty: map ]
+]
+
 { #category : 'tests - embedded objects' }
 YTextTest >> testTypeAsEmbed [
 

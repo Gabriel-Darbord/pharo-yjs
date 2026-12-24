@@ -180,7 +180,7 @@ YDocument >> asUpdateV2Since: vectorBytes [
 { #category : 'subdocuments' }
 YDocument >> asYjsContent [
 
-	item ifNotNil: [ YError signal: 'This document stands in a document already. Make another one with the same guid.' ].
+	self checkHasNoPlace.
 	^ YContentDocument document: self
 ]
 
@@ -216,11 +216,25 @@ YDocument >> checkClientIdAfter: aTransaction [
 	(aTransaction afterState clockOf: clientId) = (aTransaction beforeState clockOf: clientId) ifFalse: [ self renewClientId ]
 ]
 
+{ #category : 'subdocuments' }
+YDocument >> checkHasNoPlace [
+
+	item ifNotNil: [ YError signal: 'This document stands in a document already. Make another one with the same guid.' ]
+]
+
 { #category : 'private' }
 YDocument >> checkSession [
 	"An image that was saved with me in it can be started twice. Then there are two copies of me, and each needs a number of its own."
 
 	session == Smalltalk session ifFalse: [ self renewClientId ]
+]
+
+{ #category : 'subdocuments' }
+YDocument >> claimYjsPlaceIn: aSet [
+
+	self checkHasNoPlace.
+	(aSet includes: self) ifTrue: [ YError signal: 'A document can stand in one place only' ].
+	aSet add: self
 ]
 
 { #category : 'accessing' }

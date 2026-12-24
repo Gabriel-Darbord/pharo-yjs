@@ -225,6 +225,32 @@ YArrayTest >> testInsideEventsFromTheOutside [
 	self assert: paths asArray equals: #( 0 1 )
 ]
 
+{ #category : 'tests' }
+YArrayTest >> testNestedThingTwice [
+	"The same holds for what is inside of a type that comes into the document, at any depth."
+
+	{
+		YMap new.
+		YDocument new } do: [ :inner |
+			| outer deep array |
+			outer := YMap new.
+			outer at: 'inner' put: inner.
+			deep := YArray with: outer.
+			deep add: inner.
+			array := YDocument new getArray: 'array'.
+			{
+				{
+					outer.
+					inner }.
+				{
+					inner.
+					outer }.
+				{ deep } } do: [ :each | self should: [ array addAll: each ] raise: YError ].
+			self assertEmpty: array document stateVector clients.
+			array add: outer.
+			self assert: (YDocument fromUpdate: array document asUpdate) asUpdate equals: array document asUpdate ]
+]
+
 { #category : 'tests - events' }
 YArrayTest >> testNoEventOfATypeAddedInTheSameTransaction [
 
@@ -413,6 +439,17 @@ YArrayTest >> testTypeCannotBeAddedTwice [
 						map } ]
 		raise: YError.
 	self assert: list size equals: 1
+]
+
+{ #category : 'tests' }
+YArrayTest >> testTypeInItself [
+
+	| array type |
+	array := YDocument new getArray: 'array'.
+	type := YArray new.
+	type add: (YArray with: type).
+	self should: [ array add: type ] raise: YError.
+	self assertEmpty: array
 ]
 
 { #category : 'tests - one document' }

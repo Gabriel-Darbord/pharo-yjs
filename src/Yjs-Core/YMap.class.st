@@ -40,6 +40,7 @@ YMap >> addAll: aDictionary [
 	"Store all the values. Others see them at once."
 
 	| store |
+	YContent checkPlacesOf: aDictionary values.
 	store := [ aDictionary keysAndValuesDo: [ :key :value | self at: key put: value ] ].
 	pending ifNil: [ self transact: store ] ifNotNil: [ store value ].
 	^ aDictionary
@@ -132,6 +133,12 @@ YMap >> at: aString update: aBlock [
 YMap >> at: aString update: updateBlock initial: initialBlock [
 
 	^ self at: aString put: (self at: aString ifPresent: updateBlock ifAbsent: initialBlock)
+]
+
+{ #category : 'integration' }
+YMap >> claimPlacesOfElementsIn: aSet [
+
+	pending valuesDo: [ :each | each claimYjsPlaceIn: aSet ]
 ]
 
 { #category : 'enumerating' }

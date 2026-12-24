@@ -160,7 +160,7 @@ YText >> attributeAt: aString put: aValue [
 
 	| key value |
 	key := YValue keyFrom: aString.
-	value := aValue asYjsContent lastValue.
+	value := (YContent for: aValue) lastValue.
 	self change: [ :text :transaction | text putContent: (text attributeContentFor: value) at: key in: transaction ].
 	^ aValue
 ]
@@ -229,7 +229,13 @@ YText >> checkIndex: anInteger limit: limit [
 YText >> checkTypesOf: aDelta [
 	"A type that stands somewhere already is refused before anything changes."
 
-	YContent allFor: (aDelta operations select: [ :each | each isInsert ] thenCollect: [ :each | each content ])
+	YContent checkPlacesOf: (aDelta operations select: [ :each | each isInsert ] thenCollect: [ :each | each content ])
+]
+
+{ #category : 'integration' }
+YText >> claimPlacesOfElementsIn: aSet [
+
+	draft ifNotNil: [ draft claimPlacesOfElementsIn: aSet ]
 ]
 
 { #category : 'private' }
@@ -280,6 +286,7 @@ YText >> elementFor: anObject [
 	"Answer a copy of what can be inserted, or the shared type. Check it before anything changes."
 
 	| content |
+	YContent checkPlacesOf: { anObject }.
 	content := anObject asYjsTextContent.
 	^ content isText
 		  ifTrue: [ content string ]

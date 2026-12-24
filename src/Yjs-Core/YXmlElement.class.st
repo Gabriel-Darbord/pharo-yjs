@@ -44,7 +44,7 @@ YXmlElement >> attributeAt: aString put: aValue [
 
 	| key content |
 	key := YValue keyFrom: aString.
-	content := aValue asYjsContent.
+	content := YContent for: aValue.
 	pendingAttributes ifNotNil: [ ^ pendingAttributes at: key put: content lastValue ].
 	self transact: [ :transaction | self putContent: content at: key in: transaction ].
 	^ aValue
@@ -61,6 +61,13 @@ YXmlElement >> attributesIn: aSnapshot [
 	"Answer the attributes that I had at the moment of aSnapshot."
 
 	^ self valuesIn: aSnapshot
+]
+
+{ #category : 'integration' }
+YXmlElement >> claimPlacesOfElementsIn: aSet [
+
+	super claimPlacesOfElementsIn: aSet.
+	pendingAttributes valuesDo: [ :each | each claimYjsPlaceIn: aSet ]
 ]
 
 { #category : 'copying' }

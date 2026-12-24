@@ -176,6 +176,12 @@ YArray >> checkIndex: anInteger limit: limit [
 	(anInteger isInteger and: [ anInteger between: 1 and: limit ]) ifFalse: [ self errorSubscriptBounds: anInteger ]
 ]
 
+{ #category : 'integration' }
+YArray >> claimPlacesOfElementsIn: aSet [
+
+	pending do: [ :each | each claimYjsPlaceIn: aSet ]
+]
+
 { #category : 'enumerating' }
 YArray >> collectWithIndex: aBlock [
 	"Answer an Array."

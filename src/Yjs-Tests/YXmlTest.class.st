@@ -192,6 +192,19 @@ YXmlTest >> testRootElement [
 ]
 
 { #category : 'tests' }
+YXmlTest >> testSameTypeInAttributeAndChildren [
+
+	| element text |
+	element := YXmlElement named: 'p'.
+	text := YXmlText new.
+	element
+		add: text;
+		attributeAt: 'text' put: text.
+	self should: [ fragment add: element ] raise: YError.
+	self assertEmpty: fragment
+]
+
+{ #category : 'tests' }
 YXmlTest >> testSearch [
 
 	| first second |

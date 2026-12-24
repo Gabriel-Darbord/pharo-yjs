@@ -15,24 +15,31 @@ Class {
 YContent class >> allFor: aCollection [
 	"Answer the contents that hold the elements of aCollection. Values that follow each other share one."
 
-	| contents singletons |
+	| contents |
+	self checkPlacesOf: aCollection.
 	contents := OrderedCollection new.
-	singletons := IdentitySet new.
 	aCollection do: [ :each |
 			| content |
-			content := self for: each.
-			content singleton ifNotNil: [ :singleton |
-					(singletons includes: singleton) ifTrue: [ YError signal: 'A type or a document can stand in one place only' ].
-					singletons add: singleton ].
+			content := each asYjsContent.
 			(contents isNotEmpty and: [ contents last class == content class and: [ contents last mergeWith: content ] ]) ifFalse: [
 				contents add: content ] ].
 	^ contents
+]
+
+{ #category : 'instance creation' }
+YContent class >> checkPlacesOf: aCollection [
+	"A shared type or a document can stand in one place only. Refuse the elements of aCollection when one is given twice, also deep inside of others, before anything changes."
+
+	| places |
+	places := IdentitySet new.
+	aCollection do: [ :each | each claimYjsPlaceIn: places ]
 ]
 
 { #category : 'converting' }
 YContent class >> for: anObject [
 	"Answer the content that holds anObject as one element."
 
+	self checkPlacesOf: { anObject }.
 	^ anObject asYjsContent
 ]
 

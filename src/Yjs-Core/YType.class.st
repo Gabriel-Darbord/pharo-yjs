@@ -133,7 +133,7 @@ YType >> asPlainValue [
 { #category : 'integration' }
 YType >> asYjsContent [
 
-	document ifNotNil: [ YError signal: 'This type is in a document already. Put a copy of it there.' ].
+	self checkHasNoPlace.
 	^ YContentType type: self
 ]
 
@@ -175,6 +175,28 @@ YType >> beWithPairs [
 	"A character that takes two UTF-16 units came into my list."
 
 	hasPairs := true
+]
+
+{ #category : 'integration' }
+YType >> checkHasNoPlace [
+
+	document ifNotNil: [ YError signal: 'This type is in a document already. Put a copy of it there.' ]
+]
+
+{ #category : 'integration' }
+YType >> claimPlacesOfElementsIn: aSet [
+	"Do what claimYjsPlaceIn: says for what I hold while I am in no document."
+
+	
+]
+
+{ #category : 'integration' }
+YType >> claimYjsPlaceIn: aSet [
+
+	self checkHasNoPlace.
+	(aSet includes: self) ifTrue: [ YError signal: 'A shared type can stand in one place only' ].
+	aSet add: self.
+	self claimPlacesOfElementsIn: aSet
 ]
 
 { #category : 'private - items' }
