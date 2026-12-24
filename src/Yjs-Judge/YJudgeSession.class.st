@@ -164,11 +164,13 @@ YJudgeSession >> stateAfterRest [
 
 { #category : 'running' }
 YJudgeSession >> step [
+	"After about five changes a new step of the undo manager begins, as it does when a user pauses. Otherwise each undo takes back all that was ever written, and the document doubles with each redo."
 
 	| copy chance |
 	copy := random oneOf: copies.
 	chance := random below: 1000.
-	chance < 900 ifTrue: [ ^ self change: copy ].
+	chance < 750 ifTrue: [ ^ self change: copy ].
+	chance < 900 ifTrue: [ ^ self ask: 'stop' of: copy ].
 	chance < 940 ifTrue: [ ^ self ask: 'undo' of: copy ].
 	chance < 960 ifTrue: [ ^ self ask: 'redo' of: copy ].
 	chance < 985 ifTrue: [ ^ self let: copy say: program string ].
