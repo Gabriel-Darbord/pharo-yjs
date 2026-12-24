@@ -1,0 +1,22 @@
+SmalltalkCISpec {
+  #loading : [
+    SCIMetacelloLoadSpec {
+      #baseline : 'Yjs',
+      #directory : 'src',
+      #load : [ 'default', 'Examples', 'Tests', 'NetworkTests', 'Judge' ],
+      #ignoreImage : true,
+      #onConflict : #useIncoming,
+      #onUpgrade : #useIncoming
+    }
+  ],
+  #testing : {
+    #packages : [
+      'Yjs-Tests',
+      'Yjs-Tools-Tests',
+      'Yjs-Network-Tests',
+      'Yjs-WebSocket-Tests',
+      'Yjs-Examples-Tests',
+      'Yjs-Judge'
+    ]
+  }
+}

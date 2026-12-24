@@ -1,0 +1,173 @@
+"
+I run random programs beside the unmodified Yjs, which answers at a port of this computer.
+
+Start it with `node judge/judge.mjs 45017`, and give the port in the environment variable `YJS_JUDGE_PORT`. Without it my tests are skipped. More variables:
+
+- `YJS_JUDGE_PROGRAMS` says how many programs run, and `YJS_JUDGE_SEED` where they begin.
+- `YJS_JUDGE_SECONDS` says how long the copies type together through a server.
+"
+Class {
+	#name : 'YJudgeTest',
+	#superclass : 'TestCase',
+	#instVars : [
+		'judge',
+		'judges'
+	],
+	#category : 'Yjs-Judge',
+	#package : 'Yjs-Judge'
+}
+
+{ #category : 'private' }
+YJudgeTest >> checkSessionThrough: aString [
+	"Two copies in this image and two in Node type at the same time, each pair in a session of its own."
+
+	| duration name states |
+	duration := (self setting: 'YJS_JUDGE_SECONDS' ifAbsent: [ 5 ]) seconds.
+	name := 'session' , YDocument newClientId printString.
+	states := self valuesInParallel: ((1 to: 2) collect: [ :seed |
+				           [
+					           (YJudgeSession
+						            url: aString
+						            name: name
+						            seed: seed
+						            on: self newJudge)
+						           writers: 4;
+						           runFor: duration ] ]).
+	self assert: states first equals: states second
+]
+
+{ #category : 'accessing' }
+YJudgeTest >> defaultTimeLimit [
+	"The programs are many, and their number is given from outside."
+
+	^ 2 hours
+]
+
+{ #category : 'private' }
+YJudgeTest >> newJudge [
+	"Answer a connection to the judge that is closed after the test."
+
+	^ judges add: (YJudge port: (self setting: 'YJS_JUDGE_PORT' ifAbsent: [ self skip: 'YJS_JUDGE_PORT is not set' ]))
+]
+
+{ #category : 'private' }
+YJudgeTest >> seeds [
+
+	| first |
+	first := self setting: 'YJS_JUDGE_SEED' ifAbsent: [ 1 ].
+	^ first to: first + (self setting: 'YJS_JUDGE_PROGRAMS' ifAbsent: [ 200 ]) - 1
+]
+
+{ #category : 'running' }
+YJudgeTest >> setUp [
+
+	super setUp.
+	judges := OrderedCollection new.
+	judge := self newJudge
+]
+
+{ #category : 'private' }
+YJudgeTest >> setting: aString ifAbsent: aBlock [
+	"Answer the number in an environment variable."
+
+	^ (OSEnvironment current at: aString ifAbsent: [ ^ aBlock value ]) asInteger
+]
+
+{ #category : 'running' }
+YJudgeTest >> tearDown [
+
+	judges do: [ :each | each close ].
+	super tearDown
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testChangedTextIsCaught [
+
+	self assert: (self timesCaught: #changedText) > 80
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testCopiesThatStayDifferentInYjs [
+	"In this program an undo of Yjs brings back a text, and not every copy has it in the same order. See docs/convergence.md."
+
+	| program |
+	program := YJudgeProgram seed: 404568 on: judge.
+	self should: [ program run ] raise: YJudgeDivergence.
+	self assert: program isApartInYjs.
+	self assertEmpty: (YJudgeProgram runFrom: 404568 to: 404568 on: judge).
+	self deny: (YJudgeProgram seed: 1 on: judge) isApartInYjs
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testLostUpdateIsCaught [
+	"A program that loses its last updates does not always lose something that shows."
+
+	self assert: (self timesCaught: #lostUpdate) > 80
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testMergeOfGarbageAndItems [
+	"This program merges updates where one has garbage and another one items at the same clock. Which of them is taken depends on how JavaScript sorts, see docs/checks.md."
+
+	self assertEmpty: (YJudgeProgram runFrom: 8017809 to: 8017809 on: judge)
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testPrograms [
+	"The seeds of the programs that made a difference are in the message of the failure."
+
+	| seeds |
+	seeds := self seeds.
+	self assertEmpty: (YJudgeProgram runFrom: seeds first to: seeds last on: judge)
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testSessionThroughTheServerOfPharo [
+
+	| server errors |
+	errors := OrderedCollection new.
+	server := (YServer on: 0)
+		          whenErrorDo: [ :error | errors add: error description ];
+		          start.
+	[ self checkSessionThrough: server url ] ensure: [ server stop ].
+	self assertEmpty: errors
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testSessionThroughTheServerOfYjs [
+
+	self checkSessionThrough: 'ws://127.0.0.1:' , (judge call: { ('do' -> 'serve') } asDictionary) printString
+]
+
+{ #category : 'private' }
+YJudgeTest >> timesCaught: aSymbol [
+	"Answer how many of a hundred programs that go wrong in this way end in a difference."
+
+	^ (1 to: 100) count: [ :seed |
+			  [
+				  (YJudgeProgram seed: seed on: judge)
+					  fault: aSymbol;
+					  run.
+				  false ]
+				  on: YJudgeDifference
+				  do: [ true ] ]
+]
+
+{ #category : 'private' }
+YJudgeTest >> valuesInParallel: aCollection [
+	"Answer the values of the blocks, each run in a process of its own. An error in one is an error here."
+
+	| results failures ended |
+	results := Array new: aCollection size.
+	failures := OrderedCollection new.
+	ended := Semaphore new.
+	aCollection withIndexDo: [ :block :index |
+			[
+				[ results at: index put: block value ]
+					on: Error
+					do: [ :error | failures add: error freeze ].
+				ended signal ] forkAt: Processor userBackgroundPriority ].
+	aCollection size timesRepeat: [ ended wait ].
+	self assertEmpty: failures.
+	^ results
+]
