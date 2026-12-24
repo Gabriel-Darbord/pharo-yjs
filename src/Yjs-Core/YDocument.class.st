@@ -385,7 +385,9 @@ YDocument >> guid [
 
 { #category : 'accessing' }
 YDocument >> guid: aString [
+	"Give me my name before I am put into another document. From then on it is a part of that one, and the other copies would not hear of a new name."
 
+	item ifNotNil: [ YError signal: 'A document that stands in another one keeps its name' ].
 	guid := YValue keyFrom: aString
 ]
 
@@ -580,7 +582,7 @@ YDocument >> roots [
 { #category : 'initialization' }
 YDocument >> setGuid: aString options: aDictionary [
 
-	guid := aString.
+	self guid: aString.
 	isCollecting := (aDictionary at: 'gc' ifAbsent: [ true ]) ~= false.
 	autoLoad := (aDictionary at: 'autoLoad' ifAbsent: [ false ]) = true.
 	meta := aDictionary at: 'meta' ifAbsent: [ nil ].

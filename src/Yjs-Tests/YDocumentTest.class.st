@@ -141,6 +141,26 @@ YDocumentTest >> testLoadedAndSynced [
 	self assert: syncs asArray equals: #( true false )
 ]
 
+{ #category : 'tests - documents inside' }
+YDocumentTest >> testNameOfADocumentInside [
+	"It is a string of its own, and stays as it is once the document stands in another one. The other copies would not hear of a change."
+
+	| document name inside update |
+	document := YDocument new.
+	{
+		12.
+		nil.
+		#( 'a' ) } do: [ :each | self should: [ YDocument guid: each options: Dictionary new ] raise: YValueError ].
+	name := 'guid' copy.
+	inside := YDocument guid: name options: Dictionary new.
+	(document getMap: 'map') at: 'inside' put: inside.
+	update := document asUpdate.
+	name at: 1 put: $X.
+	self should: [ inside guid: 'other' ] raise: YError.
+	self assert: inside guid equals: 'guid'.
+	self assert: document asUpdate equals: update
+]
+
 { #category : 'tests' }
 YDocumentTest >> testNamesAreCopied [
 	"Who changes the string of a name later does not rename what has the name."
