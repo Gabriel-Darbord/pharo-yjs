@@ -194,8 +194,21 @@ YJudgeSession >> wait: aString until: aBlock [
 	| deadline |
 	deadline := DateAndTime now + 2 minutes.
 	[ aBlock value ] whileFalse: [
-			DateAndTime now > deadline ifTrue: [ YJudgeDifference signal: 'The copies waited too long ' , aString ].
+			DateAndTime now > deadline ifTrue: [ YJudgeDifference signal: 'The copies waited too long ' , aString , self whatWasHeard ].
 			100 milliSeconds wait ]
+]
+
+{ #category : 'private' }
+YJudgeSession >> whatWasHeard [
+	"Answer for each of my copies whether it is synchronised, and what it knows of the others."
+
+	^ String streamContents: [ :stream |
+			  copies do: [ :each |
+					  stream
+						  cr;
+						  print: (self ask: 'isSynced' of: each);
+						  space;
+						  nextPutAll: (self ask: 'heard' of: each) ] ]
 ]
 
 { #category : 'accessing' }

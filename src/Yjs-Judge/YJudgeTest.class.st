@@ -105,9 +105,13 @@ YJudgeTest >> testPrograms [
 { #category : 'tests' }
 YJudgeTest >> testSessionThroughTheServerOfPharo [
 
-	| server |
-	server := (YServer on: 0) start.
-	[ self checkSessionThrough: server url ] ensure: [ server stop ]
+	| server errors |
+	errors := OrderedCollection new.
+	server := (YServer on: 0)
+		          whenErrorDo: [ :error | errors add: error freeze ];
+		          start.
+	[ self checkSessionThrough: server url ] ensure: [ server stop ].
+	self assertEmpty: errors
 ]
 
 { #category : 'tests' }
