@@ -10,7 +10,8 @@ Class {
 		'updates',
 		'events',
 		'snapshots',
-		'manager'
+		'manager',
+		'client'
 	],
 	#category : 'Yjs-Judge',
 	#package : 'Yjs-Judge'
@@ -67,6 +68,23 @@ YJudgeCopy >> clear: aDictionary [
 	^ self noting: [ manager clear ]
 ]
 
+{ #category : 'session' }
+YJudgeCopy >> connect: aDictionary [
+	"Edit the document with others through a server."
+
+	client := YClient document: document url: (aDictionary at: 'url') name: (aDictionary at: 'name').
+	client connect.
+	^ true
+]
+
+{ #category : 'session' }
+YJudgeCopy >> cut: aDictionary [
+	"Break the connection as a bad network does. The client connects again."
+
+	client breakConnection.
+	^ true
+]
+
 { #category : 'operations' }
 YJudgeCopy >> decode: aValue [
 	"See `decode` in `judge/values.mjs`."
@@ -121,11 +139,18 @@ YJudgeCopy >> difference: aDictionary [
 		  (self base64: (document asUpdateV2Since: vector)) }
 ]
 
+{ #category : 'session' }
+YJudgeCopy >> disconnect: aDictionary [
+
+	client disconnect.
+	^ true
+]
+
 { #category : 'accessing' }
 YJudgeCopy >> do: aString with: aDictionary [
 	"Answer the result of a command of the judge."
 
-	^ self perform: (aString , ':') asSymbol with: aDictionary
+	^ document critical: [ self perform: (aString , ':') asSymbol with: aDictionary ]
 ]
 
 { #category : 'accessing' }
@@ -159,6 +184,18 @@ YJudgeCopy >> entriesOf: aType [
 	^ entries sorted: [ :a :b | a key < b key ]
 ]
 
+{ #category : 'session' }
+YJudgeCopy >> heard: aDictionary [
+	"Answer what each client says, in the order of their numbers."
+
+	| states |
+	states := client awareness states.
+	^ YJsonWriter stringFrom: (states keys asArray sorted collect: [ :each |
+				   {
+					   each.
+					   ((states at: each) at: 'says' ifAbsent: [ nil ]) } ])
+]
+
 { #category : 'commands' }
 YJudgeCopy >> history: aDictionary [
 
@@ -184,6 +221,19 @@ YJudgeCopy >> history: aDictionary [
 					   (encoder encode: (roots third asDictionaryIn: each)) }) in: [ :result |
 					  before := each.
 					  result ] ]
+]
+
+{ #category : 'session' }
+YJudgeCopy >> isSynced: aDictionary [
+
+	^ client isSynced
+]
+
+{ #category : 'session' }
+YJudgeCopy >> leave: aDictionary [
+
+	client release.
+	^ true
 ]
 
 { #category : 'commands' }
@@ -336,6 +386,20 @@ YJudgeCopy >> putPairs: aCollection into: aMap [
 YJudgeCopy >> redo: aDictionary [
 
 	^ self noting: [ manager redo ]
+]
+
+{ #category : 'session' }
+YJudgeCopy >> restore: aDictionary [
+
+	client connect.
+	^ true
+]
+
+{ #category : 'session' }
+YJudgeCopy >> say: aDictionary [
+
+	client awareness localStateAt: 'says' put: (aDictionary at: 'value').
+	^ true
 ]
 
 { #category : 'initialization' }

@@ -56,7 +56,7 @@ YSnapshot class >> fromBytesV2: aByteArray [
 YSnapshot class >> of: aDocument [
 	"Answer the present state of aDocument."
 
-	^ self deletions: aDocument store deleteSet stateVector: aDocument stateVector
+	^ aDocument critical: [ self deletions: aDocument store deleteSet stateVector: aDocument stateVector ]
 ]
 
 { #category : 'instance creation' }

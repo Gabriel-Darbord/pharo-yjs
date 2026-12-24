@@ -1,0 +1,350 @@
+"
+I keep a document the same as the one with the same name at a server, a YServer or one for y-websocket. When the connection breaks I connect again, and both ends get what they missed. Until then the document can be changed as always.
+
+```smalltalk
+| document client |
+document := YDocument new.
+client := YClient document: document url: 'ws://localhost:1234' name: 'notes'.
+client awareness localStateAt: 'name' put: 'Ada'.
+client connect.
+(document getText: 'text') add: 'Hello'.
+client disconnect
+```
+
+The changes of others are made in a process of mine. An observer that touches the user interface defers what it does there, and a program that reads the document while I am connected does it in `document critical: [ ... ]`.
+
+The time to the next attempt doubles until `maximumDelay` milliseconds. A server that closes with a code from 4400 to 4499 says that there is no use in trying again.
+"
+Class {
+	#name : 'YClient',
+	#superclass : 'Object',
+	#instVars : [
+		'url',
+		'name',
+		'query',
+		'document',
+		'awareness',
+		'peer',
+		'process',
+		'ticker',
+		'shouldConnect',
+		'status',
+		'attempts',
+		'maximumDelay',
+		'maximumMessageSize',
+		'lastError',
+		'announcer'
+	],
+	#category : 'Yjs-WebSocket-Client',
+	#package : 'Yjs-WebSocket',
+	#tag : 'Client'
+}
+
+{ #category : 'instance creation' }
+YClient class >> document: aDocument url: aString name: aName [
+	"The client begins with connect. aString is the address of the server and aName the name of the document there."
+
+	^ self new
+		  setDocument: aDocument url: aString name: aName;
+		  yourself
+]
+
+{ #category : 'accessing' }
+YClient >> awareness [
+	"Answer who is at the document. What I say there of this copy, the others see."
+
+	^ awareness
+]
+
+{ #category : 'private' }
+YClient >> beStatus: aSymbol [
+
+	status = aSymbol ifTrue: [ ^ self ].
+	status := aSymbol.
+	announcer announce: ((YClientStatusChanged client: self)
+			 status: aSymbol;
+			 yourself)
+]
+
+{ #category : 'running' }
+YClient >> breakConnection [
+	"End the connection as a network that fails does. I connect again. This is for tests."
+
+	peer ifNotNil: [ :current | current webSocket break ]
+]
+
+{ #category : 'running' }
+YClient >> connect [
+	"Connect in a process of mine, and again whenever the connection ends."
+
+	shouldConnect ifTrue: [ ^ self ].
+	shouldConnect := true.
+	attempts := 0.
+	awareness localState ifNil: [ awareness localState: OrderedDictionary new ].
+	process := [ self run ] forkAt: Processor lowIOPriority named: 'Yjs client'.
+	ticker := [
+		          [
+			          3 seconds wait.
+			          awareness refresh ] repeat ] forkAt: Processor userSchedulingPriority named: 'Yjs client awareness'
+]
+
+{ #category : 'running' }
+YClient >> disconnect [
+	"End the connection and do not begin it again."
+
+	shouldConnect ifFalse: [ ^ self ].
+	shouldConnect := false.
+	ticker terminate.
+	peer ifNotNil: [ :current | current close ] ifNil: [
+			process terminate.
+			self beStatus: #disconnected ]
+]
+
+{ #category : 'accessing' }
+YClient >> document [
+
+	^ document
+]
+
+{ #category : 'initialization' }
+YClient >> initialize [
+
+	super initialize.
+	shouldConnect := false.
+	status := #disconnected.
+	attempts := 0.
+	maximumDelay := 2500.
+	maximumMessageSize := 64 * 1024 * 1024.
+	query := OrderedDictionary new.
+	announcer := Announcer new
+]
+
+{ #category : 'accessing' }
+YClient >> isConnected [
+
+	^ status = #connected
+]
+
+{ #category : 'accessing' }
+YClient >> isSynced [
+	"Answer whether my document got what the server had when the connection began."
+
+	^ peer isNotNil and: [ peer isSynced ]
+]
+
+{ #category : 'accessing' }
+YClient >> lastError [
+	"Answer why the last attempt failed, or nil."
+
+	^ lastError
+]
+
+{ #category : 'accessing' }
+YClient >> maximumDelay [
+	"Answer the longest time between two attempts, in milliseconds."
+
+	^ maximumDelay
+]
+
+{ #category : 'accessing' }
+YClient >> maximumDelay: anInteger [
+
+	maximumDelay := anInteger
+]
+
+{ #category : 'accessing' }
+YClient >> maximumMessageSize [
+
+	^ maximumMessageSize
+]
+
+{ #category : 'accessing' }
+YClient >> maximumMessageSize: anInteger [
+
+	maximumMessageSize := anInteger
+]
+
+{ #category : 'accessing' }
+YClient >> name [
+
+	^ name
+]
+
+{ #category : 'private' }
+YClient >> noteEndOf: aWebSocketOrNil [
+	"The others may still be there, but I do not know it any more."
+
+	peer := nil.
+	awareness removeAll: (awareness clients copyWithout: awareness clientId) origin: self.
+	self beStatus: #disconnected.
+	aWebSocketOrNil ifNil: [ ^ self ].
+	(shouldConnect and: [ aWebSocketOrNil closeCode between: 4400 and: 4499 ]) ifFalse: [ ^ self ].
+	shouldConnect := false.
+	ticker terminate.
+	self noteRefusal: aWebSocketOrNil closeCode reason: aWebSocketOrNil closeReason
+]
+
+{ #category : 'private' }
+YClient >> noteRefusal: anInteger reason: aString [
+
+	announcer announce: ((YClientRefused client: self)
+			 code: anInteger reason: aString;
+			 yourself)
+]
+
+{ #category : 'private' }
+YClient >> noteSynced [
+
+	attempts := 0.
+	announcer announce: (YClientSynced client: self)
+]
+
+{ #category : 'printing' }
+YClient >> printOn: aStream [
+
+	super printOn: aStream.
+	aStream
+		nextPut: $(;
+		print: self url;
+		space;
+		nextPutAll: status;
+		nextPut: $)
+]
+
+{ #category : 'accessing' }
+YClient >> queryAt: aString put: aValue [
+	"Add a value to the address, such as a token that the server asks for. It is used from the next connection on."
+
+	^ query at: aString put: aValue
+]
+
+{ #category : 'running' }
+YClient >> release [
+	"I am not needed any more. My document goes on without me."
+
+	self disconnect.
+	document stopTelling: self.
+	awareness stopTelling: self
+]
+
+{ #category : 'private' }
+YClient >> run [
+
+	[ shouldConnect ] whileTrue: [
+			self beStatus: #connecting.
+			self runConnection.
+			attempts := attempts + 1.
+			shouldConnect ifTrue: [ (((2 raisedTo: (attempts min: 20)) * 100 min: maximumDelay) max: 1) milliSeconds wait ] ]
+]
+
+{ #category : 'private' }
+YClient >> runConnection [
+	"Serve one connection until it ends."
+
+	| webSocket |
+	lastError := nil.
+	[
+		webSocket := YWebSocket to: self url config: [ :http |
+				             http
+					             timeout: 10;
+					             enforceHttpSuccess: false ].
+		webSocket maximumMessageSize: maximumMessageSize.
+		peer := YClientPeer client: self webSocket: webSocket.
+		shouldConnect ifTrue: [
+				self beStatus: #connected.
+				peer run ] ]
+		on: Error
+		do: [ :error | lastError := error ].
+	self noteEndOf: webSocket
+]
+
+{ #category : 'private' }
+YClient >> send: anUpdatedEvent [
+
+	| current |
+	current := peer.
+	(current isNil or: [ current == anUpdatedEvent origin ]) ifFalse: [ current sendUpdate: anUpdatedEvent update ]
+]
+
+{ #category : 'private' }
+YClient >> sendStates: anAwarenessEvent [
+
+	| current |
+	current := peer.
+	(current isNil or: [ current == anAwarenessEvent origin or: [ self == anAwarenessEvent origin ] ]) ifFalse: [
+		current sendStatesOf: anAwarenessEvent clients ]
+]
+
+{ #category : 'initialization' }
+YClient >> setDocument: aDocument url: aString name: aName [
+
+	document := aDocument.
+	url := aString.
+	name := aName.
+	awareness := YAwareness on: aDocument.
+	document whenUpdatedDo: [ :event | self send: event ] for: self.
+	awareness whenUpdatedDo: [ :event | self sendStates: event ] for: self
+]
+
+{ #category : 'accessing' }
+YClient >> status [
+	"Answer #connecting, #connected or #disconnected."
+
+	^ status
+]
+
+{ #category : 'events' }
+YClient >> stopTelling: anObject [
+	"End the subscriptions of anObject."
+
+	announcer unsubscribe: anObject
+]
+
+{ #category : 'accessing' }
+YClient >> url [
+	"Answer the address that I connect to, with the name of the document."
+
+	| address |
+	address := url asZnUrl copy.
+	(name substrings: '/') do: [ :each | address addPathSegment: each ].
+	query keysAndValuesDo: [ :key :value | address queryAt: key put: value ].
+	^ address
+]
+
+{ #category : 'running' }
+YClient >> waitUntilSynced [
+	"Wait until my document has what the server has. After ten seconds that is an error."
+
+	self waitUntilSynced: 10 seconds
+]
+
+{ #category : 'running' }
+YClient >> waitUntilSynced: aDuration [
+
+	| deadline |
+	deadline := DateAndTime now + aDuration.
+	[ self isSynced ] whileFalse: [
+			DateAndTime now > deadline ifTrue: [ ConnectionTimedOut signal: 'The server did not send the document' ].
+			10 milliSeconds wait ]
+]
+
+{ #category : 'events' }
+YClient >> whenRefusedDo: aBlock [
+	"Evaluate aBlock with a YClientRefused when the server does not want me."
+
+	^ announcer when: YClientRefused do: aBlock for: aBlock receiver
+]
+
+{ #category : 'events' }
+YClient >> whenStatusChangedDo: aBlock [
+	"Evaluate aBlock with a YClientStatusChanged when the connection begins or ends."
+
+	^ announcer when: YClientStatusChanged do: aBlock for: aBlock receiver
+]
+
+{ #category : 'events' }
+YClient >> whenSyncedDo: aBlock [
+	"Evaluate aBlock with a YClientSynced each time that a new connection brought what was missing."
+
+	^ announcer when: YClientSynced do: aBlock for: aBlock receiver
+]

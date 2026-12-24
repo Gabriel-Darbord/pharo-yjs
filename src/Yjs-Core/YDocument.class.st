@@ -21,7 +21,7 @@ here transact: [
 
 `clientId` tells my changes from those of others. It is a random number, and no two copies that change the document may have the same one.
 
-I am not protected against use by several processes at once.
+A transaction and an update keep other processes of the image waiting. Reading does not: see `critical:`.
 
 Reference: `Doc.js` of Yjs 13.6.33 (MIT licence, Kevin Jahns).
 "
@@ -47,7 +47,8 @@ Class {
 		'isSynced',
 		'isDestroyed',
 		'announcer',
-		'session'
+		'session',
+		'mutex'
 	],
 	#category : 'Yjs-Core-Document',
 	#package : 'Yjs-Core',
@@ -147,7 +148,7 @@ YDocument >> applyUpdateV2: aByteArray origin: anObject [
 YDocument >> asPlainValue [
 	"Answer a dictionary from the names of my roots to what they hold."
 
-	^ roots collect: [ :each | each asPlainValue ]
+	^ self critical: [ roots collect: [ :each | each asPlainValue ] ]
 ]
 
 { #category : 'updates' }
@@ -161,7 +162,7 @@ YDocument >> asUpdate [
 YDocument >> asUpdateSince: vectorBytes [
 	"Answer an update with what somebody with that state vector does not have. Deletions are always all in it, as a state vector tells nothing of them."
 
-	^ self updateSince: vectorBytes with: YUpdateEncoderV1 ifWaiting: [ :update | update asBytes ]
+	^ self critical: [ self updateSince: vectorBytes with: YUpdateEncoderV1 ifWaiting: [ :update | update asBytes ] ]
 ]
 
 { #category : 'updates' }
@@ -173,7 +174,7 @@ YDocument >> asUpdateV2 [
 { #category : 'updates' }
 YDocument >> asUpdateV2Since: vectorBytes [
 
-	^ self updateSince: vectorBytes with: YUpdateEncoderV2 ifWaiting: [ :update | update asBytesV2 ]
+	^ self critical: [ self updateSince: vectorBytes with: YUpdateEncoderV2 ifWaiting: [ :update | update asBytesV2 ] ]
 ]
 
 { #category : 'subdocuments' }
@@ -275,6 +276,13 @@ YDocument >> collects: anItem [
 	^ collectFilter isNil or: [ collectFilter value: anItem ]
 ]
 
+{ #category : 'changing' }
+YDocument >> critical: aBlock [
+	"Evaluate aBlock while no other process changes me. A transaction does this by itself. A program that reads me needs it when another process, such as a connection, may change me at the same time."
+
+	^ mutex critical: aBlock
+]
+
 { #category : 'subdocuments' }
 YDocument >> destroy [
 	"I am not used any more. When I stand in another document, a new one with my name takes my place, whose content is not loaded."
@@ -367,10 +375,27 @@ YDocument >> guid: aString [
 	guid := aString
 ]
 
+{ #category : 'changing' }
+YDocument >> inTransaction: aBlock origin: anObject isLocal: aBoolean [
+
+	transaction ifNotNil: [ ^ aBlock cull: transaction ].
+	self checkSession.
+	transaction := YTransaction on: self origin: anObject isLocal: aBoolean.
+	pendingTransactions add: transaction.
+	^ [
+		  self tell: YTransactionStarted in: transaction.
+		  aBlock cull: transaction ] ensure: [
+			  | isFirst |
+			  isFirst := transaction == pendingTransactions first.
+			  transaction := nil.
+			  isFirst ifTrue: [ self endTransactionsFrom: 1 ] ]
+]
+
 { #category : 'initialization' }
 YDocument >> initialize [
 
 	super initialize.
+	mutex := Mutex new.
 	guid := UUID new asString.
 	isCollecting := true.
 	autoLoad := false.
@@ -563,14 +588,14 @@ YDocument >> shouldLoad: aBoolean [
 YDocument >> stateVector [
 	"Answer a YStateVector that tells which changes I have."
 
-	^ store stateVector
+	^ self critical: [ store stateVector ]
 ]
 
 { #category : 'updates' }
 YDocument >> stateVectorBytes [
 	"Answer my state vector as bytes to send. Whoever has the document answers with asUpdateSince:."
 
-	^ store stateVector asBytes
+	^ self stateVector asBytes
 ]
 
 { #category : 'observing' }
@@ -629,17 +654,7 @@ YDocument >> transact: aBlock origin: anObject [
 { #category : 'changing' }
 YDocument >> transact: aBlock origin: anObject isLocal: aBoolean [
 
-	transaction ifNotNil: [ ^ aBlock cull: transaction ].
-	self checkSession.
-	transaction := YTransaction on: self origin: anObject isLocal: aBoolean.
-	pendingTransactions add: transaction.
-	^ [
-		  self tell: YTransactionStarted in: transaction.
-		  aBlock cull: transaction ] ensure: [
-			  | isFirst |
-			  isFirst := transaction == pendingTransactions first.
-			  transaction := nil.
-			  isFirst ifTrue: [ self endTransactionsFrom: 1 ] ]
+	^ self critical: [ self inTransaction: aBlock origin: anObject isLocal: aBoolean ]
 ]
 
 { #category : 'private' }
@@ -677,6 +692,13 @@ YDocument >> whenUpdatedDo: aBlock [
 	"Evaluate aBlock with a YDocumentUpdated after each transaction that changed something. Its `update` is what to send to the other copies."
 
 	^ self when: YDocumentUpdated do: aBlock
+]
+
+{ #category : 'observing' }
+YDocument >> whenUpdatedDo: aBlock for: anObject [
+	"The subscription belongs to anObject, which ends it with stopTelling:."
+
+	^ self when: YDocumentUpdated do: aBlock for: anObject
 ]
 
 { #category : 'observing' }

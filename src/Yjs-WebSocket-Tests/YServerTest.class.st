@@ -1,0 +1,352 @@
+"
+I test a server and its clients over real connections on this computer.
+"
+Class {
+	#name : 'YServerTest',
+	#superclass : 'TestCase',
+	#instVars : [
+		'server',
+		'clients',
+		'errors'
+	],
+	#category : 'Yjs-WebSocket-Tests',
+	#package : 'Yjs-WebSocket-Tests'
+}
+
+{ #category : 'running' }
+YServerTest >> clientFor: aString [
+	"Answer a client that has the document with this name."
+
+	| client |
+	client := self unconnectedClientFor: aString.
+	client
+		connect;
+		waitUntilSynced.
+	^ client
+]
+
+{ #category : 'running' }
+YServerTest >> setUp [
+
+	super setUp.
+	clients := OrderedCollection new.
+	errors := OrderedCollection new.
+	server := YServer on: 0.
+	server whenErrorDo: [ :error | errors add: error ].
+	server start
+]
+
+{ #category : 'running' }
+YServerTest >> statusOf: aDictionary at: aString [
+	"Answer the status with which the server answers a request with these headers."
+
+	| http |
+	http := ZnClient new
+		        url: 'http://localhost:' , server port printString , aString;
+		        enforceHttpSuccess: false;
+		        timeout: 5;
+		        yourself.
+	aDictionary keysAndValuesDo: [ :key :value | http headerAt: key put: value ].
+	http get.
+	http close.
+	^ http response code
+]
+
+{ #category : 'running' }
+YServerTest >> tearDown [
+
+	clients do: [ :each | each release ].
+	server stop.
+	super tearDown
+]
+
+{ #category : 'tests - awareness' }
+YServerTest >> testAwareness [
+
+	| here there |
+	here := self clientFor: 'notes'.
+	there := self clientFor: 'notes'.
+	here awareness localStateAt: 'name' put: 'Ada'.
+	self waitUntil: [
+		((there awareness stateOf: here awareness clientId) ifNotNil: [ :state | state at: 'name' ifAbsent: [ nil ] ]) = 'Ada' ].
+	here disconnect.
+	self waitUntil: [ (there awareness stateOf: here awareness clientId) isNil ].
+	self assert: there awareness clients equals: { there awareness clientId }
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testBadBytes [
+	"Who sends them is sent away. The others go on."
+
+	| good bad socket |
+	good := self clientFor: 'notes'.
+	socket := YWebSocket to: server url , '/notes'.
+	socket sendBytes: #[ 0 2 5 1 ].
+	socket runWith: [ :bytes |  ].
+	self assert: socket closeCode equals: 4400.
+	self assert: errors size equals: 1.
+	bad := self clientFor: 'notes'.
+	(self textOf: good) add: 'Hello'.
+	self waitUntil: [ (self textOf: bad) string = 'Hello' ]
+]
+
+{ #category : 'tests - awareness' }
+YServerTest >> testBrokenConnectionIsNoticed [
+
+	| here there |
+	here := self clientFor: 'notes'.
+	there := self clientFor: 'notes'.
+	here awareness localStateAt: 'name' put: 'Ada'.
+	self waitUntil: [ (there awareness stateOf: here awareness clientId) isNotNil ].
+	here maximumDelay: 300.
+	here breakConnection.
+	self waitUntil: [ (there awareness stateOf: here awareness clientId) isNil ].
+	self waitUntil: [ (there awareness stateOf: here awareness clientId) isNotNil ]
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testChangeInTheServer [
+
+	| client |
+	client := self clientFor: 'notes'.
+	((server documentNamed: 'notes') getText: 'text') add: 'Hello'.
+	self waitUntil: [ (self textOf: client) string = 'Hello' ]
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testChangesWithoutConnection [
+	"Both ends go on alone and are the same in the end."
+
+	| here there |
+	here := self clientFor: 'notes'.
+	there := self clientFor: 'notes'.
+	(self textOf: here) add: 'ab'.
+	self waitUntil: [ (self textOf: there) string = 'ab' ].
+	here disconnect.
+	self waitUntil: [ here isConnected not ].
+	(self textOf: here) insert: '1' at: 1.
+	(self textOf: there) add: '2'.
+	here connect.
+	self waitUntil: [ (self textOf: here) string = '1ab2' and: [ (self textOf: there) string = '1ab2' ] ]
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testDocumentsAreApart [
+
+	| here there |
+	here := self clientFor: 'one'.
+	there := self clientFor: 'two'.
+	(self textOf: here) add: 'Hello'.
+	self waitUntil: [ (server documentNamed: 'one') stateVector isEmpty not ].
+	self assertEmpty: (server documentNamed: 'two') stateVector.
+	self assertEmpty: (self textOf: there)
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testEmptyDocumentIsNotKept [
+
+	| client |
+	client := self clientFor: 'nothing'.
+	self assert: server names equals: #( 'nothing' ).
+	client disconnect.
+	self waitUntil: [ server names isEmpty ]
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testFolder [
+
+	| client directory |
+	directory := FileSystem memory / 'documents'.
+	server folder: directory.
+	client := self clientFor: 'notes'.
+	(self textOf: client) add: 'Hello'.
+	self waitUntil: [ ((server documentNamed: 'notes') getText: 'text') size = 5 ].
+	server release: 'notes'.
+	client disconnect.
+	self waitUntil: [ server names isEmpty ].
+	self assert: (((YDocumentFolder on: directory) open: 'notes') getText: 'text') string equals: 'Hello'.
+	self assert: (self textOf: (self clientFor: 'notes')) string equals: 'Hello'
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testLateClientGetsAll [
+
+	| here there |
+	here := self clientFor: 'notes'.
+	(self textOf: here) add: 'Hello'.
+	here disconnect.
+	self waitUntil: [ here isConnected not ].
+	there := self clientFor: 'notes'.
+	self assert: (self textOf: there) string equals: 'Hello'
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testNames [
+
+	{ 'a b'. 'a/b'. 'Zoé'. '50%' } do: [ :each |
+			(self textOf: (self clientFor: each)) add: each.
+			self waitUntil: [ ((server documentNamed: each) getText: 'text') string = each ] ]
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testOnlyThisComputer [
+
+	self assert: server address equals: #[ 127 0 0 1 ].
+	self
+		assert: (YServer new
+				 port: 0;
+				 address;
+				 address)
+		equals: #[ 127 0 0 1 ]
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testOrigins [
+
+	| headers |
+	headers := self webSocketHeaders.
+	headers at: 'Origin' put: 'https://example.org'.
+	self assert: (self statusOf: headers at: '/notes') equals: 403.
+	headers at: 'Origin' put: 'null'.
+	self assert: (self statusOf: headers at: '/notes') equals: 403.
+	headers at: 'Origin' put: 'http://localhost:5173'.
+	self assert: (self statusOf: headers at: '/notes') equals: 101.
+	server origins: #( 'https://example.org' ).
+	self assert: (self statusOf: headers at: '/notes') equals: 403.
+	headers at: 'Origin' put: 'https://example.org'.
+	self assert: (self statusOf: headers at: '/notes') equals: 101
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testPages [
+
+	self assert: (self statusOf: Dictionary new at: '/') equals: 200.
+	server pages: (ZnValueDelegate with: [ :request | ZnResponse notFound: request uri ]).
+	self assert: (self statusOf: Dictionary new at: '/') equals: 404
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testRefusedClient [
+
+	| client refusal |
+	server accept: [ :request :name | (request uri queryAt: 'token' ifAbsent: [ nil ]) = 'yes' ].
+	client := self unconnectedClientFor: 'notes'.
+	client whenRefusedDo: [ :event | refusal := event ].
+	client connect.
+	self waitUntil: [ refusal isNotNil ].
+	self assert: refusal code equals: 4403.
+	self deny: client isConnected.
+	client queryAt: 'token' put: 'yes'.
+	client
+		connect;
+		waitUntilSynced
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testServerThatStartsAgain [
+
+	| client port |
+	client := self clientFor: 'notes'.
+	(self textOf: client) add: 'Hello'.
+	port := server port.
+	server stop.
+	self waitUntil: [ client isConnected not ].
+	server := YServer on: port.
+	server start.
+	self waitUntil: [ client isSynced ].
+	self waitUntil: [ ((server documentNamed: 'notes') getText: 'text') string = 'Hello' ]
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testSlowClientIsSentAway [
+	"Who does not read is not waited for."
+
+	| here socket |
+	server maximumMessageSize: 100000.
+	here := self clientFor: 'notes'.
+	socket := YWebSocket to: server url , '/notes'.
+	self waitUntil: [ (server instVarNamed: #rooms) values first connections size = 2 ].
+	200 timesRepeat: [
+			(self textOf: here) add: (String new: 50000 withAll: $a).
+			(self textOf: here) removeFrom: 1 to: 50000 ].
+	self waitUntil: [ (server instVarNamed: #rooms) values first connections size = 1 ].
+	self assert: here isConnected.
+	socket break
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testTooLargeDocument [
+
+	| client refusal |
+	server maximumDocumentSize: 1000.
+	client := self clientFor: 'notes'.
+	client whenRefusedDo: [ :event | refusal := event ].
+	50 timesRepeat: [
+			(self textOf: client) add: (String new: 100 withAll: $a).
+			(self textOf: client) removeFrom: 1 to: 100 ].
+	(self textOf: client) add: 'b'.
+	self waitUntil: [ ((server documentNamed: 'notes') getText: 'text') string = 'b' ].
+	self assert: refusal isNil.
+	(self textOf: client) add: (String new: 900 withAll: $a).
+	(self textOf: client) add: (String new: 900 withAll: $a).
+	self waitUntil: [ refusal isNotNil ].
+	self assert: refusal code equals: 4413.
+	self assert: (server documentNamed: 'notes') asUpdate size < 1000
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testTooLargeMessage [
+
+	| client refusal |
+	server maximumMessageSize: 1000.
+	client := self clientFor: 'notes'.
+	client whenRefusedDo: [ :event | refusal := event ].
+	(self textOf: client) add: (String new: 2000 withAll: $a).
+	self waitUntil: [ refusal isNotNil ].
+	self assert: refusal code equals: 4413.
+	self assertEmpty: (server documentNamed: 'notes') stateVector
+]
+
+{ #category : 'tests - documents' }
+YServerTest >> testTwoClients [
+
+	| here there |
+	here := self clientFor: 'notes'.
+	there := self clientFor: 'notes'.
+	(self textOf: here) add: 'Hello'.
+	self waitUntil: [ (self textOf: there) string = 'Hello' ].
+	(self textOf: there) removeFrom: 2 to: 5.
+	self waitUntil: [ (self textOf: here) string = 'H' ]
+]
+
+{ #category : 'running' }
+YServerTest >> textOf: aClient [
+
+	^ aClient document getText: 'text'
+]
+
+{ #category : 'running' }
+YServerTest >> unconnectedClientFor: aString [
+
+	^ clients add: (YClient document: YDocument new url: server url name: aString)
+]
+
+{ #category : 'running' }
+YServerTest >> waitUntil: aBlock [
+
+	| deadline |
+	deadline := DateAndTime now + 10 seconds.
+	[ aBlock value ] whileFalse: [
+			DateAndTime now > deadline ifTrue: [ self fail: 'It did not happen in time' ].
+			5 milliSeconds wait ]
+]
+
+{ #category : 'running' }
+YServerTest >> webSocketHeaders [
+
+	^ {
+		  ('Upgrade' -> 'websocket').
+		  ('Connection' -> 'Upgrade').
+		  ('Sec-WebSocket-Version' -> '13').
+		  ('Sec-WebSocket-Key' -> 'dGhlIHNhbXBsZSBub25jZQ==') } asDictionary
+]

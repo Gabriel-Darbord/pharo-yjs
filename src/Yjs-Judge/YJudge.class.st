@@ -36,7 +36,7 @@ YJudge >> callAll: aCollection [
 		nextPutAll: (YJsonWriter stringFrom: aCollection asArray) utf8Encoded;
 		nextPut: 10;
 		flush.
-	results := YJsonReader valueFrom: (stream upTo: 10) utf8Decoded.
+	results := YJsonReader valueFrom: (stream upTo: 10 limit: nil) utf8Decoded.
 	results do: [ :each |
 			(each isDictionary and: [ each includesKey: 'error' ]) ifTrue: [
 				YJudgeDifference signal: 'The judge failed: ' , (each at: 'stack') ] ].

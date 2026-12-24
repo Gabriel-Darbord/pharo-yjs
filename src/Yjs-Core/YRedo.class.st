@@ -77,9 +77,7 @@ YRedo >> lastOwnItemFrom: anItem [
 	[ left right isNotNil and: [ self isUndone: left right ] ] whileTrue: [
 			left := left right.
 			[ left redone isNil ] whileFalse: [ left := self itemAt: left redone ] ].
-	^ left right
-		  ifNil: [ left ]
-		  ifNotNil: [ nil ]
+	^ left right ifNil: [ left ] ifNotNil: [ nil ]
 ]
 
 { #category : 'private' }

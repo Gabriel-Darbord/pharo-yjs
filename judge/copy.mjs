@@ -2,6 +2,8 @@
 // YJudgeCopy in Pharo does the same: change both together.
 
 import * as Y from 'yjs'
+import { WebsocketProvider } from 'y-websocket'
+import WebSocket from 'ws'
 import { decode, encode, encodeDelta } from './values.mjs'
 
 const base64 = bytes => Buffer.from(bytes).toString('base64')
@@ -169,6 +171,26 @@ export class Copy {
       const position = Y.createAbsolutePositionFromRelativePosition(Y.decodeRelativePosition(bytes(place)), this.doc)
       return position && position.index
     })
+  }
+
+  /** Connect to a server, with the unmodified y-websocket. */
+  connect ({ url, name }) {
+    this.provider = new WebsocketProvider(url, name, this.doc, { WebSocketPolyfill: WebSocket, disableBc: true })
+    return true
+  }
+
+  /** Break the connection as a bad network does, and y-websocket connects again. */
+  cut () { this.provider.ws?.terminate(); return true }
+  disconnect () { this.provider.disconnect(); return true }
+  restore () { this.provider.connect(); return true }
+  isSynced () { return this.provider.synced }
+  leave () { this.provider?.destroy(); return true }
+
+  say ({ value }) { this.provider.awareness.setLocalStateField('says', value); return true }
+
+  /** What each client says, in the order of their numbers. */
+  heard () {
+    return JSON.stringify([...this.provider.awareness.getStates().entries()].sort(([a], [b]) => a - b).map(([client, state]) => [client, state.says ?? null]))
   }
 
   target (path) {

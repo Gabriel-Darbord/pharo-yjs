@@ -1,23 +1,53 @@
 "
 I run random programs beside the unmodified Yjs, which answers at a port of this computer.
 
-Start it with `node judge/judge.mjs 45017`, and give the port in the environment variable `YJS_JUDGE_PORT`. Without it my tests are skipped. `YJS_JUDGE_PROGRAMS` says how many programs run, and `YJS_JUDGE_SEED` where they begin.
+Start it with `node judge/judge.mjs 45017`, and give the port in the environment variable `YJS_JUDGE_PORT`. Without it my tests are skipped. More variables:
+
+- `YJS_JUDGE_PROGRAMS` says how many programs run, and `YJS_JUDGE_SEED` where they begin.
+- `YJS_JUDGE_SECONDS` says how long the copies type together through a server.
 "
 Class {
 	#name : 'YJudgeTest',
 	#superclass : 'TestCase',
 	#instVars : [
-		'judge'
+		'judge',
+		'judges'
 	],
 	#category : 'Yjs-Judge',
 	#package : 'Yjs-Judge'
 }
+
+{ #category : 'private' }
+YJudgeTest >> checkSessionThrough: aString [
+	"Two copies in this image and two in Node type at the same time, each pair in a session of its own."
+
+	| duration name states |
+	duration := (self setting: 'YJS_JUDGE_SECONDS' ifAbsent: [ 5 ]) seconds.
+	name := 'session' , YDocument newClientId printString.
+	states := self valuesInParallel: ((1 to: 2) collect: [ :seed |
+				           [
+					           (YJudgeSession
+						            url: aString
+						            name: name
+						            seed: seed
+						            on: self newJudge)
+						           writers: 4;
+						           runFor: duration ] ]).
+	self assert: states first equals: states second
+]
 
 { #category : 'accessing' }
 YJudgeTest >> defaultTimeLimit [
 	"The programs are many, and their number is given from outside."
 
 	^ 2 hours
+]
+
+{ #category : 'private' }
+YJudgeTest >> newJudge [
+	"Answer a connection to the judge that is closed after the test."
+
+	^ judges add: (YJudge port: (self setting: 'YJS_JUDGE_PORT' ifAbsent: [ self skip: 'YJS_JUDGE_PORT is not set' ]))
 ]
 
 { #category : 'private' }
@@ -32,7 +62,8 @@ YJudgeTest >> seeds [
 YJudgeTest >> setUp [
 
 	super setUp.
-	judge := YJudge port: (self setting: 'YJS_JUDGE_PORT' ifAbsent: [ self skip: 'YJS_JUDGE_PORT is not set' ])
+	judges := OrderedCollection new.
+	judge := self newJudge
 ]
 
 { #category : 'private' }
@@ -45,7 +76,7 @@ YJudgeTest >> setting: aString ifAbsent: aBlock [
 { #category : 'running' }
 YJudgeTest >> tearDown [
 
-	judge ifNotNil: [ judge close ].
+	judges do: [ :each | each close ].
 	super tearDown
 ]
 
@@ -71,6 +102,20 @@ YJudgeTest >> testPrograms [
 	self assertEmpty: (YJudgeProgram runFrom: seeds first to: seeds last on: judge)
 ]
 
+{ #category : 'tests' }
+YJudgeTest >> testSessionThroughTheServerOfPharo [
+
+	| server |
+	server := (YServer on: 0) start.
+	[ self checkSessionThrough: server url ] ensure: [ server stop ]
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testSessionThroughTheServerOfYjs [
+
+	self checkSessionThrough: 'ws://127.0.0.1:' , (judge call: { ('do' -> 'serve') } asDictionary) printString
+]
+
 { #category : 'private' }
 YJudgeTest >> timesCaught: aSymbol [
 	"Answer how many of a hundred programs that go wrong in this way end in a difference."
@@ -83,4 +128,23 @@ YJudgeTest >> timesCaught: aSymbol [
 				  false ]
 				  on: YJudgeDifference
 				  do: [ true ] ]
+]
+
+{ #category : 'private' }
+YJudgeTest >> valuesInParallel: aCollection [
+	"Answer the values of the blocks, each run in a process of its own. An error in one is an error here."
+
+	| results failures ended |
+	results := Array new: aCollection size.
+	failures := OrderedCollection new.
+	ended := Semaphore new.
+	aCollection withIndexDo: [ :block :index |
+			[
+				[ results at: index put: block value ]
+					on: Error
+					do: [ :error | failures add: error freeze ].
+				ended signal ] forkAt: Processor userBackgroundPriority ].
+	aCollection size timesRepeat: [ ended wait ].
+	self assertEmpty: failures.
+	^ results
 ]

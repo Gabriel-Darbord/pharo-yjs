@@ -4,7 +4,7 @@
   "description": "Runs the unmodified Yjs beside the one in Pharo, for the checks of this repository.",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22.15" },
   "dependencies": {
     "@y/websocket-server": "0.1.1",
     "lib0": "0.2.121",
