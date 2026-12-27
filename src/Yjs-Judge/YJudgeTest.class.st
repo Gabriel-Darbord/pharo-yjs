@@ -82,21 +82,25 @@ YJudgeTest >> tearDown [
 
 { #category : 'tests' }
 YJudgeTest >> testAuthorsPrograms [
-	"Yjs itself fails in a few programs, see judge/authors.mjs. The others must have something to compare."
+	"Yjs itself fails in a few programs, see judge/authors.mjs. The others must have something to compare. Of several people who set the same formatting offline, the text can lose the traces of one, but seldom."
 
-	| seeds differences failed compared |
+	| seeds differences failed compared checked missed |
 	seeds := self seeds.
 	differences := OrderedCollection new.
-	failed := compared := 0.
+	failed := compared := checked := missed := 0.
 	seeds do: [ :seed |
 			| program |
 			program := YJudgeAuthorsProgram seed: seed on: judge.
 			program difference ifNotNil: [ :text | differences add: seed -> text ].
 			program hasFailedInYjs ifTrue: [ failed := failed + 1 ].
-			compared := compared + program numberOfComparisons ].
+			compared := compared + program numberOfComparisons.
+			checked := checked + program formattingLog numberOfChecks.
+			missed := missed + program formattingLog numberOfMissed ].
 	self assertEmpty: differences.
 	self assert: failed * 20 <= seeds size.
-	self assert: compared > seeds size
+	self assert: compared > seeds size.
+	self assert: checked > seeds size.
+	self assert: missed * 100 <= checked
 ]
 
 { #category : 'tests' }
@@ -135,6 +139,13 @@ YJudgeTest >> testDeletionShiftedBehindAnEmojiIsCaught [
 	"It shows only where such a character is, and where the neighbour was removed by somebody else."
 
 	self assert: (self timesCaught: #shiftedRange in: YJudgeAuthorsProgram) > 15
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testFormattingBlamedOnTheLastMarkIsCaught [
+	"It shows only where somebody formats inside the new formatting of somebody else, so it takes more programs."
+
+	self assert: (self timesCaught: #lastMarkBlamed in: YJudgeAuthorsProgram of: 300) > 3
 ]
 
 { #category : 'tests' }
@@ -188,7 +199,13 @@ YJudgeTest >> timesCaught: aSymbol [
 YJudgeTest >> timesCaught: aSymbol in: aProgramClass [
 	"Answer how many of a hundred programs that go wrong in this way end in a difference."
 
-	^ (1 to: 100) count: [ :seed |
+	^ self timesCaught: aSymbol in: aProgramClass of: 100
+]
+
+{ #category : 'private' }
+YJudgeTest >> timesCaught: aSymbol in: aProgramClass of: anInteger [
+
+	^ (1 to: anInteger) count: [ :seed |
 			  | program |
 			  program := aProgramClass seed: seed on: judge.
 			  program fault: aSymbol.

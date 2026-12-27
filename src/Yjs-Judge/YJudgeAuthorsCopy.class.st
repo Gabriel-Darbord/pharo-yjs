@@ -15,6 +15,22 @@ Class {
 	#package : 'Yjs-Judge'
 }
 
+{ #category : 'private' }
+YJudgeAuthorsCopy >> addElement: anItem with: anArray to: aCollection [
+	"Elements that follow each other and have the same formatting are told together."
+
+	| last |
+	aCollection ifNotEmpty: [
+			last := aCollection last.
+			(last first = anItem client and: [ last second + last third = anItem clock and: [ last fourth = anArray ] ]) ifTrue: [
+				^ last at: 3 put: last third + anItem length ] ].
+	aCollection add: {
+			anItem client.
+			anItem clock.
+			anItem length.
+			anArray }
+]
+
 { #category : 'commands' }
 YJudgeAuthorsCopy >> attach: aDictionary [
 
@@ -24,11 +40,13 @@ YJudgeAuthorsCopy >> attach: aDictionary [
 { #category : 'private' }
 YJudgeAuthorsCopy >> comparisonOf: aDictionary [
 
-	^ YTextComparison
-		  of: roots first
-		  from: (snapshots at: (aDictionary at: 'from') + 1)
-		  to: (snapshots at: (aDictionary at: 'to') + 1)
-		  people: people
+	^ ((fault = #lastMarkBlamed
+		    ifTrue: [ YJudgeFaultyComparisonReader ]
+		    ifFalse: [ YTextComparisonReader ])
+		   of: roots first
+		   from: (snapshots at: (aDictionary at: 'from') + 1)
+		   to: (snapshots at: (aDictionary at: 'to') + 1)
+		   people: people) comparison
 ]
 
 { #category : 'private' }
@@ -75,6 +93,46 @@ YJudgeAuthorsCopy >> fault: aSymbol [
 ]
 
 { #category : 'commands' }
+YJudgeAuthorsCopy >> formats: aDictionary [
+	"Answer the formatting of each element that is in the text now. Who asks before and after a change sees what the change did."
+
+	| attributes elements encoder |
+	attributes := Dictionary new.
+	elements := OrderedCollection new.
+	encoder := YJudgeEncoder new.
+	roots first itemsDo: [ :item |
+			item isDeleted ifFalse: [
+					item content isFormat
+						ifTrue: [ item content applyTo: attributes ]
+						ifFalse: [
+								self
+									addElement: item
+									with: ((encoder encodeEntries: attributes) collect: [ :pair |
+												 {
+													 pair first.
+													 (YJsonWriter stringFrom: pair last) } ])
+									to: elements ] ] ].
+	^ OrderedDictionary new
+		  at: 'snapshot' put: (self base64: (YSnapshot of: document) asBytes);
+		  at: 'elements' put: elements asArray;
+		  yourself
+]
+
+{ #category : 'private' }
+YJudgeAuthorsCopy >> formattingOf: aSpan [
+	"Answer an array for each attribute that changed: its name, how sure it is who did it, and the client and the labels of each candidate."
+
+	^ aSpan formatting associations asArray collect: [ :each |
+			  {
+				  each key.
+				  each value status asString.
+				  (each value candidates collect: [ :candidate |
+						   {
+							   candidate client.
+							   candidate labels } ]) } ]
+]
+
+{ #category : 'commands' }
 YJudgeAuthorsCopy >> isComplete: aDictionary [
 
 	^ (self comparisonOf: aDictionary) isComplete
@@ -104,6 +162,18 @@ YJudgeAuthorsCopy >> newPeople [
 ]
 
 { #category : 'accessing' }
+YJudgeAuthorsCopy >> order [
+	"Answer the first id and the length of each item of the text, in its order. What was deleted still has its place."
+
+	^ Array streamContents: [ :stream |
+			  roots first itemsDo: [ :each |
+					  stream nextPut: {
+							  each client.
+							  each clock.
+							  each length } ] ]
+]
+
+{ #category : 'accessing' }
 YJudgeAuthorsCopy >> people [
 
 	^ people ifNil: [
@@ -122,6 +192,16 @@ YJudgeAuthorsCopy >> rangesIn: aDeleteSet [
 						   {
 							   range clock.
 							   range length } ]) } ]
+]
+
+{ #category : 'accessing' }
+YJudgeAuthorsCopy >> recordedClients [
+	"Answer the clients that the records in the document name. A copy that saw a record before it was replaced can know more of them."
+
+	| users |
+	users := self people users.
+	^ (users keys flatCollect: [ :each |
+		   (YUserRecord from: (users at: each)) ifNil: [ #(  ) ] ifNotNil: [ :record | record clients ] ]) asSet
 ]
 
 { #category : 'commands' }
@@ -162,7 +242,7 @@ YJudgeAuthorsCopy >> spans: aDictionary [
 				  at: 'attributesAfter' put: (each attributesAfter ifNotNil: [ :attributes | encoder encodeEntries: attributes ]);
 				  at: 'insertion' put: each insertion labels;
 				  at: 'deletion' put: (each deletion ifNotNil: [ :deletion | deletion labels ]);
-				  at: 'formatting' put: each formatting keys asArray;
+				  at: 'formatting' put: (self formattingOf: each);
 				  yourself ]
 ]
 

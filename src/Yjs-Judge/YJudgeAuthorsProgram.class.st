@@ -1,10 +1,9 @@
 "
 I am a random program of three to five copies whose people say who they are, with the labels of a YPermanentUserData in Pharo and of a PermanentUserData in Yjs. Some copies lose the network for a while and come back. Some begin to record late, some never. A label can belong to several copies, and a client can get several labels.
 
-In the end all copies hold the same records. A copy that is in both gives the same answers for each element, and tells the same changes between its snapshots. The judge builds both texts of each YTextComparison again from its spans, and looks up who removed each element. The same is then done by somebody new, who has only the saved bytes of one copy.
+In the end all copies hold the same records. A copy that is in both gives the same answers for each element, and tells the same changes between its snapshots. The judge builds both texts of each YTextComparison again from its spans, and looks up who removed each element. Who formatted it is checked against my `formattingLog`. The same is then done by somebody new, who has only the saved bytes of one copy.
 
-`fault` is one of a YJudgeFaultyUserData, or one of my superclass.
-
+`fault` is one of a YJudgeFaultyUserData, or #lastMarkBlamed for a YJudgeFaultyComparisonReader, or one of my superclass.
 "
 Class {
 	#name : 'YJudgeAuthorsProgram',
@@ -15,7 +14,9 @@ Class {
 		'labels',
 		'clients',
 		'hasFailedInYjs',
-		'numberOfComparisons'
+		'numberOfComparisons',
+		'formattingLog',
+		'chanceOfFormatting'
 	],
 	#category : 'Yjs-Judge',
 	#package : 'Yjs-Judge'
@@ -61,7 +62,7 @@ YJudgeAuthorsProgram >> compareChangesOf: aCopy gc: aBoolean [
 YJudgeAuthorsProgram >> compareFrom: first to: last of: aTwin [
 	"Text that was collected is not there to compare. Both sides have to say so."
 
-	| arguments spans |
+	| arguments spans snapshots |
 	arguments := {
 		             ('from' -> first).
 		             ('to' -> last) } asDictionary.
@@ -69,14 +70,24 @@ YJudgeAuthorsProgram >> compareFrom: first to: last of: aTwin [
 	spans := aTwin here do: 'spans' with: arguments.
 	arguments at: 'spans' put: spans.
 	numberOfComparisons := numberOfComparisons + 1.
-	YJudgeDifference check: #(  ) against: (aTwin there do: 'check' with: arguments) for: 'What is wrong with the spans'
+	YJudgeDifference check: #(  ) against: (aTwin there do: 'check' with: arguments) for: 'What is wrong with the spans'.
+	snapshots := (aTwin here do: 'snapshotBytes' with: Dictionary new) collect: [ :each | YSnapshot fromBytes: each base64Decoded ].
+	formattingLog sharedLabels: self sharedLabels.
+	YJudgeDifference
+		check: #(  )
+		against: (formattingLog
+				 wrongIn: spans
+				 order: aTwin here order
+				 from: (snapshots at: first + 1)
+				 to: (snapshots at: last + 1)) asArray
+		for: 'What is wrong with who formatted'
 ]
 
 { #category : 'comparing' }
 YJudgeAuthorsProgram >> compareReaderOf: index [
-	"Somebody new reads the saved bytes, and writes nothing."
+	"Somebody new reads the saved bytes, and writes nothing. That one knows the clients that the records name. The source can remember one more, from a record that was replaced."
 
-	| source reader version bytes result |
+	| source reader version bytes result expected |
 	source := copies at: index.
 	judge call: {
 			('do' -> 'add').
@@ -91,9 +102,11 @@ YJudgeAuthorsProgram >> compareReaderOf: index [
 			('update' -> bytes).
 			('version' -> version) } asDictionary.
 	result := reader do: 'attach' with: Dictionary new.
+	expected := self recordsOf: source.
+	expected at: 2 put: (self clients collect: [ :each | reader here recordedClients includes: each ]).
 	YJudgeDifference
 		check: #(  ) against: (result at: 'updates') for: 'A reader writes';
-		check: (self recordsOf: reader) against: (self recordsOf: source) for: 'Who did it, for somebody new'.
+		check: (self recordsOf: reader) against: expected for: 'Who did it, for somebody new'.
 	reader do: 'setSnapshots' with: { ('snapshots' -> (source do: 'snapshotBytes' with: Dictionary new)) } asDictionary.
 	self compareChangesOf: reader gc: (collecting at: index)
 ]
@@ -110,7 +123,7 @@ YJudgeAuthorsProgram >> copyOf: kind at: index client: anInteger [
 	| copy |
 	clients add: anInteger.
 	copy := super copyOf: kind at: index client: anInteger.
-	(#( writerBlamed recordedTwice shiftedRange ) includes: fault) ifTrue: [ copy isTwin ifTrue: [ copy here fault: fault ] ].
+	(#( writerBlamed recordedTwice shiftedRange lastMarkBlamed ) includes: fault) ifTrue: [ copy isTwin ifTrue: [ copy here fault: fault ] ].
 	^ copy
 ]
 
@@ -130,10 +143,42 @@ YJudgeAuthorsProgram >> difference [
 	^ hasFailedInYjs ifFalse: [ difference ]
 ]
 
+{ #category : 'running' }
+YJudgeAuthorsProgram >> do: aString with: aDictionary at: index [
+	"What a copy changes itself goes into my log."
+
+	| before sent |
+	(#( 'change' 'undo' 'redo' ) includes: aString) ifFalse: [ ^ super do: aString with: aDictionary at: index ].
+	before := self ask: 'formats' of: index.
+	sent := updates size.
+	super do: aString with: aDictionary at: index.
+	updates size > sent ifFalse: [ ^ self ].
+	formattingLog
+		client: (clients at: index)
+		labels: (self labelsAt: index for: aDictionary)
+		update: (updates at: sent + 1) first base64Decoded
+		from: before
+		to: (self ask: 'formats' of: index)
+]
+
+{ #category : 'accessing' }
+YJudgeAuthorsProgram >> formattingLog [
+
+	^ formattingLog
+]
+
 { #category : 'testing' }
 YJudgeAuthorsProgram >> hasFailedInYjs [
 
 	^ hasFailedInYjs
+]
+
+{ #category : 'private' }
+YJudgeAuthorsProgram >> labelsAt: index for: aDictionary [
+	"Answer the labels under which the copy records what it deletes. A filter can leave out what has an origin. An undo names none, and a change can have nil."
+
+	(aDictionary at: 'origin' ifAbsent: [ nil ]) ifNotNil: [ ^ #(  ) ].
+	^ labels select: [ :each | mapped includes: index -> each ]
 ]
 
 { #category : 'running' }
@@ -203,12 +248,18 @@ YJudgeAuthorsProgram >> numberOfOthers [
 
 { #category : 'making' }
 YJudgeAuthorsProgram >> operation [
-	"Most of it happens in the text, and more is removed there than in other programs."
+	"Most of it happens in the text. In some programs several people format it, with one attribute and long ranges, so that these meet. The others remove more than other programs do."
 
 	| operation |
 	operation := super operation.
 	(random chance: 75) ifFalse: [ ^ operation ].
 	operation at: 'path' put: #( 0 ).
+	(random chance: chanceOfFormatting) ifTrue: [
+			operation
+				at: 'kind' put: 5;
+				at: 'count' put: (random below: 24);
+				at: 'format' put: { ('bold' -> (random oneOf: #( true true nil 'x' ))) } asDictionary.
+			^ operation ].
 	(random chance: 30) ifTrue: [ operation at: 'kind' put: (random oneOf: #( 4 7 )) ].
 	^ operation
 ]
@@ -231,12 +282,14 @@ YJudgeAuthorsProgram >> setSeed: anInteger judge: aJudge [
 
 	super setSeed: anInteger judge: aJudge.
 	steps := random oneOf: #( 10 20 40 80 ).
+	chanceOfFormatting := random oneOf: #( 0 0 70 ).
 	clients := OrderedCollection new.
 	offline := Set new.
 	mapped := Set new.
 	labels := #( 'user a' 'user b' 'user c' 'user d' ).
 	hasFailedInYjs := false.
-	numberOfComparisons := 0
+	numberOfComparisons := 0.
+	formattingLog := YJudgeFormattingLog new
 ]
 
 { #category : 'running' }
@@ -253,6 +306,13 @@ YJudgeAuthorsProgram >> settle [
 			after := self snapshots.
 			before = after ifTrue: [ ^ self ] ].
 	YJudgeDifference signal: 'The records do not come to rest'
+]
+
+{ #category : 'private' }
+YJudgeAuthorsProgram >> sharedLabels [
+	"Answer the labels under which several copies record what they delete."
+
+	^ labels select: [ :label | ((1 to: copies size) count: [ :index | mapped includes: index -> label ]) > 1 ]
 ]
 
 { #category : 'running' }

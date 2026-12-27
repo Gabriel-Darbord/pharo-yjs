@@ -23,6 +23,12 @@ const joined = delta => {
 const deltaAt = (text, snapshot) => joined(text.toDelta(snapshot).map(({ insert, attributes }) =>
   [encode(insert), JSON.stringify(encodeEntries(Object.entries(attributes ?? {})))]))
 
+/** The names of the attributes that two lists of pairs do not have in common. */
+const changedKeys = (before, after) => {
+  const [old, now] = [before, after].map(each => new Map(each.map(([key, value]) => [key, JSON.stringify(value)])))
+  return [...new Set([...old.keys(), ...now.keys()])].filter(key => (old.get(key) ?? 'null') !== (now.get(key) ?? 'null')).sort()
+}
+
 const isThere = (snapshot, id) => (snapshot.sv.get(id.client) ?? 0) > id.clock && !Y.isDeleted(snapshot.ds, id)
 
 export class Authors {
@@ -94,10 +100,40 @@ export class Authors {
     ]))
   }
 
-  /** Whether the text still has all that it had at two snapshots. Collected items were joined, so that a snapshot can have a part of one. */
-  isComplete ({ from, to }) {
-    const revisions = [from, to].map(each => this.copy.snapshots[each])
+  /**
+   * The formatting of each element that is in the text now. Who asks before and after a change sees what the change
+   * did, and a program notes it: see YJudgeFormattingLog.
+   */
+  formats () {
+    const attributes = {}
+    const elements = []
     for (let item = this.copy.roots[0]._start; item !== null; item = item.right) {
+      if (item.deleted) continue
+      if (item.content instanceof Y.ContentFormat) {
+        const { key, value } = item.content
+        if (value === null) delete attributes[key]
+        else attributes[key] = value
+      } else {
+        const { client, clock } = item.id
+        const pairs = encodeEntries(Object.entries(attributes)).map(([key, value]) => [key, JSON.stringify(value)])
+        const last = elements.at(-1)
+        if (last?.[0] === client && last[1] + last[2] === clock && JSON.stringify(last[3]) === JSON.stringify(pairs)) last[2] += item.length
+        else elements.push([client, clock, item.length, pairs])
+      }
+    }
+    return { snapshot: Buffer.from(Y.encodeSnapshot(Y.snapshot(this.doc))).toString('base64'), elements }
+  }
+
+  /**
+   * Whether the text still has all that it had at two snapshots. Pharo makes a YTextComparison to know it, which cuts
+   * the items that a snapshot has only in part. `toDelta` cuts the same ones, and those that were undone stay cut.
+   */
+  isComplete ({ from, to }) {
+    const text = this.copy.roots[0]
+    const revisions = [from, to].map(each => this.copy.snapshots[each])
+    text.toDelta(revisions[1], revisions[0])
+    // Collected items were joined, so a snapshot can have a part of one.
+    for (let item = text._start; item !== null; item = item.right) {
       if (!(item.content instanceof Y.ContentDeleted)) continue
       for (let offset = 0; offset < item.length; offset++) {
         const id = Y.createID(item.id.client, item.id.clock + offset)
@@ -129,8 +165,13 @@ export class Authors {
         texts.after.push([content, JSON.stringify(span.attributesAfter)])
         places.after += sizeOf(content)
       }
-      const formatted = kind === 'kept' && JSON.stringify(span.attributesBefore) !== JSON.stringify(span.attributesAfter)
-      expect(formatted === span.formatting.length > 0, 'formatting', span)
+      const changed = kind === 'kept' ? changedKeys(span.attributesBefore, span.attributesAfter) : []
+      expect(JSON.stringify(changed) === JSON.stringify(span.formatting.map(([key]) => key).sort()), 'formatting', span)
+      for (const [, , candidates] of span.formatting) {
+        for (const [writer, labels] of candidates) {
+          expect(writer === null || (labels.at(-1) ?? null) === this.users.getUserByClientId(writer), 'the label of who formatted', span)
+        }
+      }
       expect((span.insertion.at(-1) ?? null) === this.users.getUserByClientId(client), 'who wrote', span)
       expect((span.deletion === null) === (kind !== 'removed'), 'whether it was removed', span)
       for (let each = clock; each < clock + length; each++) {

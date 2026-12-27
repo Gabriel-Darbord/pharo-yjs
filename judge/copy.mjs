@@ -123,6 +123,7 @@ export class Copy {
   deltas () { return this.authors.deltas() }
   isComplete (revisions) { return this.authors.isComplete(revisions) }
   check (comparison) { return this.authors.check(comparison) }
+  formats () { return this.authors.formats() }
 
   snapshotBytes () { return this.snapshots.map(each => base64(Y.encodeSnapshot(each))) }
   setSnapshots ({ snapshots }) {

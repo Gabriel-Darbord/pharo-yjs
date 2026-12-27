@@ -89,6 +89,12 @@ Yjs:
 Yjs has no `YTextComparison`. So Node gets its spans, builds both texts again from
 them alone, and looks up each of their elements.
 
+Yjs does not tell who formatted a text either. So `YJudgeFormattingLog` writes it
+down while the program runs: it asks for the formatting before and after each
+change that a copy makes itself. Whom a comparison names must have done it. The
+log also counts the times when somebody was not named, because the document
+[does not say it](authors.md#who-formatted). The test allows one in a hundred.
+
 In a few programs Yjs itself fails, because the deletion of a record arrives
 [before the new record](authors.md#when-several-labels-fit). Such a program ends
 there and is not counted as a difference. The test allows it in one program of
@@ -96,7 +102,9 @@ twenty.
 
 `YJudgeFaultyUserData` makes three mistakes on purpose: it blames who wrote a text
 for its deletion, records what others deleted, or looks one element too far behind
-an emoji. The tests check that the programs find each of them.
+an emoji. `YJudgeFaultyComparisonReader` makes a fourth one: it takes who wrote
+the last mark in front of a text for who formatted it. The tests check that the
+programs find each of them.
 
 **Sessions.** Copies in Pharo, with `YClient`, and in Node, with `y-websocket`,
 type at the same time through a server: first the one of `@y/websocket-server`,
