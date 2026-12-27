@@ -1,5 +1,5 @@
 "
-I am one of the two states that a YTextComparisonReader follows: the `position` in the text as it was at my `snapshot`, the `attributes` that hold there, and the items in `marks` that say so. `limits` has a sentence for each thing that I cannot know.
+I am one of the two states that a YTextComparisonReader follows: the `position` in the text as it was at my `snapshot`, and the `attributes` that hold there. `limits` has a sentence for each thing that I cannot know.
 
 When an item was in my state and its content is lost, I do not know from there on how many characters came before, nor which formatting holds. `isKnown` is false then.
 "
@@ -10,7 +10,6 @@ Class {
 		'snapshot',
 		'position',
 		'attributes',
-		'marks',
 		'isKnown',
 		'limits'
 	],
@@ -50,7 +49,6 @@ YTextRevision >> initialize [
 	super initialize.
 	position := 1.
 	attributes := OrderedDictionary new.
-	marks := Dictionary new.
 	limits := OrderedCollection new.
 	isKnown := true
 ]
@@ -66,13 +64,6 @@ YTextRevision >> lose: anItem [
 	"The content of anItem was collected. It can have been text or formatting."
 
 	(self includes: anItem) ifTrue: [ isKnown := false ]
-]
-
-{ #category : 'accessing' }
-YTextRevision >> markAt: aString [
-	"Answer the item that says what holds for this attribute, or nil when none does."
-
-	^ marks at: aString ifAbsent: [ nil ]
 ]
 
 { #category : 'reading' }
@@ -99,9 +90,7 @@ YTextRevision >> position [
 { #category : 'reading' }
 YTextRevision >> readMark: anItem [
 
-	(self includes: anItem) ifFalse: [ ^ self ].
-	anItem content applyTo: attributes.
-	marks at: anItem content key put: anItem
+	(self includes: anItem) ifTrue: [ anItem content applyTo: attributes ]
 ]
 
 { #category : 'initialization' }

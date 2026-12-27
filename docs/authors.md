@@ -103,7 +103,8 @@ removed at its place. Each `YTextSpan` tells
 - its position and its formatting in both texts,
 - `insertion`: who wrote it,
 - `deletion`: who removed it,
-- `formatting`: who changed which attribute.
+- `formatting`: who changed which attribute. [Below](#who-formatted) is more
+  about it.
 
 Who wrote and who removed are two answers, and each is a `YAttribution`:
 
@@ -117,9 +118,43 @@ Who wrote and who removed are two answers, and each is a `YAttribution`:
 label, from all its clients. `limits` tells in sentences what cannot be known.
 `isComplete` is true when there are none.
 
+The newer revision must have all that the older one has. Two copies that both
+worked offline have snapshots of which neither contains the other. Let them meet
+first, and take the newer snapshot then. Otherwise `YTextComparison` ends in a
+`YError`, also when the two are in the wrong order.
+
 A `YHistory` can compare too. It keeps the updates itself, so the document may
 collect what is deleted: `compareFrom:to:people:text:`. The
 [inspector](tools.md) shows it.
+
+## Who formatted
+
+A text does not say who formatted a word. It has marks, and each one says which
+value an attribute has from there on. Who makes a word bold writes two of them.
+The one behind the word sets the earlier value again, and it can be the newest
+mark for text that this person never formatted. So a comparison looks for the
+marks that belong together. It also looks at who removed a mark, because that
+changes the formatting too.
+
+| `status` | Meaning for formatting |
+| --- | --- |
+| `#known` | everybody who can have done it has the same label |
+| `#unknown` | nobody who can have done it has a label |
+| `#ambiguous` | several can have done it, or did the same. One of them can be somebody without a label. |
+
+`candidates` has a `YAttribution` for each of them. `client` is nil when there
+are several, also when they share one label.
+
+Some things are not in the document, and a comparison cannot tell them:
+
+- **A mark that is gone.** Two people make the same word bold, and one of them
+  takes it back or their mark is collected. Then only the other one may be named.
+- **A part with another value.** Somebody makes a sentence red, and somebody else
+  makes a word in it blue. When the blue is removed later, the word is red, and
+  who made the sentence red is named.
+- **Two ranges that cross.** When both were set offline, a value can end earlier
+  than anybody wanted. Then somebody unknown is one of the candidates.
+- **Marks that a receiver removed.** See [below](#more-to-know).
 
 ## What a label proves
 
@@ -216,7 +251,8 @@ new record is there, and then writes what this copy knows into it.
   formatting with which it came.
 - **A receiver of formatted text** can remove marks that have no effect any more,
   as Yjs does. It is a change of its own, so it records the deletion of these
-  marks under its own label. They are no text and do not show in a comparison.
+  marks under its own label. They are no text, so no span tells of them. But when
+  the formatting of a text changed, this label can be one of the candidates.
 - **Text without a label.** What was deleted before `mapTo:`, or in a program that
   does not use labels, stays unknown.
 - **The same label twice in one copy.** Yjs records each deletion twice when

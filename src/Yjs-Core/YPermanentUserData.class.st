@@ -336,13 +336,13 @@ YPermanentUserData >> readRecordAt: aString [
 
 { #category : 'private - writing' }
 YPermanentUserData >> record: aTransaction in: aMapping [
-	"The record that I write into may be gone. When there is another one already, what follows it waits, and this comes after it: Yjs fails then, and the deletion has no label there."
+	"The record that I write into may be gone. When there is another one already, what follows it waits, and this comes after it: Yjs fails then, and the deletion has no label there. The filter can stop me."
 
 	| record |
 	record := records at: aMapping label.
 	(record isGone not and: [ record map ~~ aMapping record map ]) ifTrue: [
 		^ self later: [ self record: aTransaction in: aMapping ] ].
-	(aMapping accepts: aTransaction) ifFalse: [ ^ self ].
+	((aMapping accepts: aTransaction) and: [ isStopped not ]) ifFalse: [ ^ self ].
 	record isGone
 		ifTrue: [ aMapping miss: aTransaction deleteSet ]
 		ifFalse: [ self write: [ aMapping record addDeletions: aTransaction deleteSet ] ]

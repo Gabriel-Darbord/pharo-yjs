@@ -1,5 +1,5 @@
 "
-I walk once through the items of a YText and make the YTextSpans of a YTextComparison. `before` and `after` are the YTextRevisions that I follow on the way, and `attributions` keeps what I was told about each client.
+I walk once through the items of a YText and make the YTextSpans of a YTextComparison. `before` and `after` are the YTextRevisions that I follow on the way, `formats` is the YFormattingReader that tells who changed an attribute, and `attributions` keeps what I was told about each client.
 "
 Class {
 	#name : 'YTextComparisonReader',
@@ -10,7 +10,8 @@ Class {
 		'before',
 		'after',
 		'spans',
-		'attributions'
+		'attributions',
+		'formats'
 	],
 	#category : 'Yjs-Core-History',
 	#package : 'Yjs-Core',
@@ -19,8 +20,11 @@ Class {
 
 { #category : 'instance creation' }
 YTextComparisonReader class >> of: aText from: aSnapshot to: anotherSnapshot people: aPermanentUserData [
+	"What the newer revision does not know would look as if somebody had removed it."
 
 	aText document ifNil: [ YError signal: 'The text is in no document' ].
+	(anotherSnapshot includesAllOf: aSnapshot) ifFalse: [
+		YError signal: 'The newer revision does not have all that the older one has' ].
 	^ self new
 		  setText: aText
 		  before: (YTextRevision at: aSnapshot)
@@ -30,13 +34,18 @@ YTextComparisonReader class >> of: aText from: aSnapshot to: anotherSnapshot peo
 
 { #category : 'private' }
 YTextComparisonReader >> attributionOf: aString [
-	"Two marks hold in the two revisions. When the one of the newer text is new, who set it changed the attribute, and otherwise who removed the other one."
+	"Answer who gave the attribute the value that holds here in the newer text. When nobody is certain, each one who can have done it is a candidate."
 
-	| new old |
-	new := after markAt: aString.
-	(new isNotNil and: [ (before includes: new) not ]) ifTrue: [ ^ self insertionOf: new client ].
-	old := before markAt: aString.
-	^ YAttribution deletionLabels: (people ifNil: [ #(  ) ] ifNotNil: [ people labelsOfDeleted: old id ])
+	| state candidates |
+	state := formats stateOf: aString.
+	candidates := OrderedCollection new.
+	candidates
+		addAll: (state clients collect: [ :each | self insertionOf: each ]);
+		addAll: (state removedItems collect: [ :each | self deletionOf: each ]).
+	state oldItemInRange ifNotNil: [ :item |
+		(self otherWhoRemoved: item inRangeOf: state mark client) ifNotNil: [ :other | candidates add: other ] ].
+	(formats isMissingAuthorOf: aString) ifTrue: [ candidates add: (YAttribution deletionLabels: #(  )) ].
+	^ YAttribution anyOf: candidates
 ]
 
 { #category : 'reading' }
@@ -46,10 +55,17 @@ YTextComparisonReader >> comparison [
 	text document
 		transact: [ :transaction |
 				self revisions do: [ :each | each snapshot cutItemsIn: transaction ].
+				formats := YFormattingReader of: text from: before snapshot to: after snapshot.
 				text itemsDo: [ :each | self readItem: each ].
 				self noteLimits ]
 		origin: 'cleanup'.
 	^ YTextComparison spans: self joinedSpans limitsBefore: before limits limitsAfter: after limits
+]
+
+{ #category : 'private' }
+YTextComparisonReader >> deletionOf: anItem [
+
+	^ YAttribution deletionLabels: (people ifNil: [ #(  ) ] ifNotNil: [ people labelsOfDeleted: anItem id ])
 ]
 
 { #category : 'private' }
@@ -128,6 +144,16 @@ YTextComparisonReader >> noteLimits [
 	after noteLimitsIn: text lost: ((lost reject: [ :each | each isRemoved ]) sumNumbers: [ :each | each length ])
 ]
 
+{ #category : 'private' }
+YTextComparisonReader >> otherWhoRemoved: anItem inRangeOf: aClient [
+	"Somebody else can have removed the mark in a range, when who set the range did not know of it. Answer nil when nothing says so."
+
+	| deletion |
+	deletion := self deletionOf: anItem.
+	^ (deletion labels isEmpty or: [ deletion isKnown and: [ deletion labels = (self insertionOf: aClient) labels ] ]) ifFalse: [
+		  deletion ]
+]
+
 { #category : 'reading' }
 YTextComparisonReader >> partsOf: anItem kind: aSymbol do: aBlock [
 	"Evaluate aBlock with the first and the last unit of each part that was removed by the same people. Somebody can have recorded the half of a character. Then it belongs to the first of the two parts."
@@ -162,6 +188,7 @@ YTextComparisonReader >> place: aSpan [
 YTextComparisonReader >> readItem: anItem [
 
 	| kind |
+	formats read: anItem.
 	kind := self kindOf: anItem.
 	kind ifNil: [ ^ self ].
 	anItem content isFormat ifTrue: [ ^ self revisions do: [ :each | each readMark: anItem ] ].

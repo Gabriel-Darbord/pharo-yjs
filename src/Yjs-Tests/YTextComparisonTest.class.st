@@ -22,6 +22,21 @@ YTextComparisonTest >> assert: aComparison reports: aCollection [
 ]
 
 { #category : 'asserting' }
+YTextComparisonTest >> assertCannotCompareFrom: aSnapshot to: anotherSnapshot [
+
+	self
+		should: [
+				YTextComparison
+					of: (self textIn: first)
+					from: aSnapshot
+					to: anotherSnapshot
+					people: people ]
+		raise: YError
+		whoseDescriptionIncludes: 'does not have all'
+		description: 'What the newer one lacks is not removed'
+]
+
+{ #category : 'asserting' }
 YTextComparisonTest >> assertPositionsIn: aComparison [
 	"What a span says about its place is there in the text."
 
@@ -66,6 +81,12 @@ YTextComparisonTest >> exchange [
 
 	second applyUpdate: (first asUpdateSince: second stateVectorBytes) origin: 'network'.
 	first applyUpdate: (second asUpdateSince: first stateVectorBytes) origin: 'network'
+]
+
+{ #category : 'running' }
+YTextComparisonTest >> format: aString to: anObject from: start to: end in: aDocument [
+
+	(self textIn: aDocument) format: { (aString -> anObject) } asDictionary from: start to: end
 ]
 
 { #category : 'running' }
@@ -131,6 +152,31 @@ YTextComparisonTest >> testCollected [
 	self assert: spans last attributesBefore equals: nil.
 	self should: [ comparison textBefore ] raise: YError.
 	self assert: comparison textAfter equals: 'Herld'
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testCollectedMarks [
+	"The third word became bold because the first user made the range longer. The mark that says so was collected."
+
+	| attribution |
+	self beginWith: 'one two three'.
+	first isCollecting: true.
+	self
+		format: 'bold'
+		to: true
+		from: 5
+		to: 7
+		in: second.
+	self exchange.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 7
+		in: first.
+	attribution := self comparison changes last formatting at: 'bold'.
+	self assert: attribution status equals: #ambiguous.
+	self assert: attribution name equals: 'user a or somebody unknown'
 ]
 
 { #category : 'tests' }
@@ -230,6 +276,109 @@ YTextComparisonTest >> testFormatting [
 ]
 
 { #category : 'tests' }
+YTextComparisonTest >> testFormattingInHistory [
+	"The same from the updates that a history kept."
+
+	| history comparison |
+	self beginWith: 'one two three'.
+	history := YHistory of: first.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 13
+		in: first.
+	self exchange.
+	self
+		format: 'bold'
+		to: nil
+		from: 5
+		to: 7
+		in: second.
+	self exchange.
+	comparison := history
+		              compareFrom: 0
+		              to: history size
+		              people: people
+		              text: [ :document | self textIn: document ].
+	self assertEmpty: (comparison changesOf: 'user b').
+	self assert: ((comparison changesOf: 'user a') last formatting at: 'bold') status equals: #known
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingInsideFormatting [
+	"Behind the range of the second user stands a mark of the second user that sets the value of the first one again."
+
+	| comparison |
+	self beginWith: 'one two three'.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 13
+		in: first.
+	self exchange.
+	self
+		format: 'bold'
+		to: nil
+		from: 5
+		to: 7
+		in: second.
+	self exchange.
+	comparison := self comparison.
+	self assert: comparison reports: #( 'formatted at 1, written by user a: ''one '', bold from nil to true by user a'
+		   'formatted at 8, written by user a: '' three'', bold from nil to true by user a' ).
+	self assert: (comparison changesOf: 'user a') size equals: 2.
+	self assertEmpty: (comparison changesOf: 'user b')
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingTakenAway [
+	"No new mark says that the first word is not bold any more."
+
+	(self textIn: first) add: 'one two three'.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 13
+		in: first.
+	self exchange.
+	self remember.
+	self
+		format: 'bold'
+		to: nil
+		from: 1
+		to: 3
+		in: second.
+	self exchange.
+	self assert: self comparison reports: #( 'formatted at 1, written by user a: ''one'', bold from true to nil by user b' )
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingWithAnotherValueInside [
+
+	self beginWith: 'one two three'.
+	self
+		format: 'color'
+		to: 'red'
+		from: 1
+		to: 13
+		in: first.
+	self exchange.
+	self
+		format: 'color'
+		to: 'blue'
+		from: 5
+		to: 7
+		in: second.
+	self exchange.
+	self assert: self comparison reports: #( 'formatted at 1, written by user a: ''one '', color from nil to ''red'' by user a'
+		   'formatted at 5, written by user a: ''two'', color from nil to ''blue'' by user b'
+		   'formatted at 8, written by user a: '' three'', color from nil to ''red'' by user a' )
+]
+
+{ #category : 'tests' }
 YTextComparisonTest >> testHalfOfAnEmoji [
 	"Somebody recorded the deletion of one unit only. The whole character belongs to the first part."
 
@@ -298,6 +447,47 @@ YTextComparisonTest >> testHistoryBetweenTwoChanges [
 					people: nil
 					text: [ :document | self textIn: document ] ]
 		raise: SubscriptOutOfBounds
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testInsertionInsideFormatting [
+	"Text without formatting has marks around it too."
+
+	self beginWith: 'one two three'.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 13
+		in: first.
+	self exchange.
+	(self textIn: second) insert: 'X' at: 5 attributes: Dictionary new.
+	self exchange.
+	self assert: self comparison reports: #( 'formatted at 1, written by user a: ''one '', bold from nil to true by user a'
+		   'added at 5 by user b: ''X''' 'formatted at 6, written by user a: ''two three'', bold from nil to true by user a' )
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testLongerFormatting [
+	"The second user makes a range longer. All that says so is that the end of the first range was removed."
+
+	self beginWith: 'one two three'.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 3
+		in: first.
+	self exchange.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 7
+		in: second.
+	self exchange.
+	self assert: self comparison reports: #( 'formatted at 1, written by user a: ''one'', bold from nil to true by user a'
+		   'formatted at 4, written by user a: '' two'', bold from nil to true by user b' )
 ]
 
 { #category : 'tests' }
@@ -453,6 +643,105 @@ YTextComparisonTest >> testRepeatedWords [
 ]
 
 { #category : 'tests' }
+YTextComparisonTest >> testRevisionsOfTwoOfflineCopies [
+	"Neither of the two states came after the other, and in no order can they be compared."
+
+	| after |
+	self beginWith: 'one two'.
+	(self textIn: first) add: ' three'.
+	(self textIn: second) removeFrom: 1 to: 4.
+	self remember.
+	after := YSnapshot of: second.
+	self exchange.
+	self assertCannotCompareFrom: before to: after.
+	self assertCannotCompareFrom: after to: before.
+	self assertCannotCompareFrom: (YSnapshot of: first) to: before
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testSameFormattingOffline [
+	"Both did it, so nobody is the one who did it."
+
+	| comparison attribution |
+	self beginWith: 'one two three'.
+	self
+		format: 'bold'
+		to: true
+		from: 5
+		to: 7
+		in: first.
+	self
+		format: 'bold'
+		to: true
+		from: 5
+		to: 7
+		in: second.
+	self exchange.
+	comparison := self comparison.
+	self assert: comparison reports: #( 'formatted at 5, written by user a: ''two'', bold from nil to true by user a or user b' ).
+	attribution := comparison changes first formatting at: 'bold'.
+	self assert: attribution status equals: #ambiguous.
+	self assert: attribution labels equals: #( 'user a' 'user b' ).
+	self assert: attribution label equals: nil.
+	self assert: (attribution candidates collect: [ :each | each client ]) equals: #( 1 2 ).
+	self assertEmpty: (comparison changesOf: 'user a')
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testSameFormattingUnderOneLabel [
+	"It was the label in any case, but nobody knows which of its clients."
+
+	| author |
+	self beginWith: 'plain text'.
+	second := self newDocument: 5.
+	second applyUpdate: first asUpdate.
+	(YPermanentUserData on: second) mapTo: 'user a'.
+	{
+		first.
+		second } do: [ :each |
+			self
+				format: 'bold'
+				to: true
+				from: 1
+				to: 5
+				in: each ].
+	self exchange.
+	author := self comparison changes first formatting at: 'bold'.
+	self assert: author status equals: #known.
+	self assert: author label equals: 'user a'.
+	self assert: author client equals: nil.
+	self assertCollection: (author candidates collect: [ :each | each client ]) hasSameElements: #( 1 5 )
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testSeveralAttributesInsideFormatting [
+	"Who sets two attributes writes the marks of both in one go."
+
+	| comparison last |
+	self beginWith: 'one two three'.
+	(self textIn: first)
+		format: {
+				('bold' -> true).
+				('color' -> 'red') } asDictionary
+		from: 1
+		to: 13.
+	self exchange.
+	(self textIn: second)
+		format: {
+				('bold' -> nil).
+				('color' -> 'blue') } asDictionary
+		from: 5
+		to: 7.
+	self exchange.
+	comparison := self comparison.
+	last := comparison changes last.
+	self assert: last content equals: ' three'.
+	self assert: (last formatting values collect: [ :each | each label ]) equals: #( 'user a' 'user a' ).
+	self assert: (comparison changesOf: 'user b') size equals: 1.
+	self assert: (comparison changesOf: 'user b') first content equals: 'two'
+]
+
+{ #category : 'tests' }
 YTextComparisonTest >> testTwoLabelsRemovedOneRange [
 	"Only the middle was removed by both."
 
@@ -469,6 +758,27 @@ YTextComparisonTest >> testTwoLabelsRemovedOneRange [
 	self assertCollection: comparison changes second deletion labels hasSameElements: #( 'user a' 'user b' ).
 	self assert: comparison changes second deletion label equals: nil.
 	self assertRebuilds: comparison
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testTypeInsideFormatting [
+	"What is in the new type is written between the two marks around it."
+
+	| last |
+	self beginWith: 'one two three'.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 13
+		in: first.
+	self exchange.
+	(self textIn: second) insert: (YText from: 'inner') at: 5 attributes: Dictionary new.
+	self exchange.
+	last := self comparison changes last.
+	self assert: last content equals: 'two three'.
+	self assert: (last formatting at: 'bold') label equals: 'user a'.
+	self assert: (last formatting at: 'bold') client equals: 1
 ]
 
 { #category : 'tests' }

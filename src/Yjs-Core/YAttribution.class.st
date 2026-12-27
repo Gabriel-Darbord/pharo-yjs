@@ -26,6 +26,17 @@ Class {
 }
 
 { #category : 'instance creation' }
+YAttribution class >> anyOf: aCollection [
+	"Answer who changed something when each of aCollection can have done it."
+
+	| candidates |
+	candidates := aCollection asOrderedCollection removeDuplicates.
+	candidates ifEmpty: [ ^ self deletionLabels: #(  ) ].
+	candidates size = 1 ifTrue: [ ^ candidates first ].
+	^ YDoubtfulAttribution new setCandidates: candidates asArray
+]
+
+{ #category : 'instance creation' }
 YAttribution class >> client: anInteger labels: aCollection [
 	"Answer who wrote something: the client is certain, and aCollection holds its labels."
 
@@ -44,6 +55,13 @@ YAttribution >> = anObject [
 
 	self == anObject ifTrue: [ ^ true ].
 	^ self class = anObject class and: [ client = anObject client and: [ labels = anObject labels ] ]
+]
+
+{ #category : 'accessing' }
+YAttribution >> candidates [
+	"Answer an array with me. When several can have done something, it has one for each: see YDoubtfulAttribution."
+
+	^ { self }
 ]
 
 { #category : 'accessing' }

@@ -114,6 +114,25 @@ YPermanentUserDataTest >> testAttachAndDetachAgainAndAgain [
 ]
 
 { #category : 'tests' }
+YPermanentUserDataTest >> testClientsThatArriveTogether [
+	"Two clients took the label at the same time. They keep the order that the record has, as in Yjs, because the next record gets them in this order."
+
+	| reader others |
+	self connectWithLabels: #( 'user c' 'user c' ).
+	reader := documents first.
+	others := #( 9 5 ) collect: [ :each |
+			          | document |
+			          document := self newDocument: each.
+			          document applyUpdate: reader asUpdate.
+			          (YPermanentUserData on: document) mapTo: 'user c'.
+			          document ].
+	others first applyUpdate: others last asUpdate.
+	reader applyUpdate: others first asUpdate.
+	self assert: ((self recordOf: 'user c' in: reader) at: 'ids') asArray equals: #( 1 5 9 ).
+	self assert: (people first clientsOf: 'user c') equals: #( 1 5 9 )
+]
+
+{ #category : 'tests' }
 YPermanentUserDataTest >> testDamagedData [
 	"Others can write anything there."
 
@@ -500,6 +519,19 @@ YPermanentUserDataTest >> testRecordThatIsReplacedWhileADeletionWaits [
 	self assert: people first isSettled.
 	self assert: (people first labelOfDeleted: (YId client: 1 clock: clock)) equals: 'user a'.
 	self assertCollection: (people first clientsOf: 'user a') hasSameElements: #( 1 2 )
+]
+
+{ #category : 'tests' }
+YPermanentUserDataTest >> testStopInFilter [
+	"Nothing is written after stop, also when the filter sends it and accepts the deletion."
+
+	people first mapTo: 'user a' filter: [ :transaction |
+			people first stop.
+			true ].
+	(self textOf: 1)
+		add: 'abc';
+		removeAt: 1.
+	self assertEmpty: ((self recordOf: 'user a' in: documents first) at: 'ds')
 ]
 
 { #category : 'tests' }
