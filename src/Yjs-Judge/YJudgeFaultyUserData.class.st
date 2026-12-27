@@ -55,7 +55,7 @@ YJudgeFaultyUserData >> labelsOfDeleted: anId length: anInteger do: aBlock [
 { #category : 'private - writing' }
 YJudgeFaultyUserData >> noteTransaction: aTransaction [
 
-	(fault = #recordedTwice and: [ aTransaction isLocal not and: [ aTransaction deleteSet isEmpty not ] ]) ifFalse: [
+	(fault ~= #recordedTwice or: [ aTransaction isLocal or: [ aTransaction deleteSet isEmpty ] ]) ifTrue: [
 		^ super noteTransaction: aTransaction ].
 	mappings do: [ :each | self later: [ self write: [ each record addDeletions: aTransaction deleteSet ] ] ]
 ]
