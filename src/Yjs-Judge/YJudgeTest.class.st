@@ -82,12 +82,12 @@ YJudgeTest >> tearDown [
 
 { #category : 'tests' }
 YJudgeTest >> testAuthorsPrograms [
-	"Yjs itself fails in a few programs, see judge/authors.mjs. The others must have something to compare. Of several people who set the same formatting offline, the text can lose the traces of one, but seldom."
+	"Yjs itself fails in a few programs, see judge/authors.mjs. The others must have something to compare. The text can lose the traces of one of several people who set the same formatting offline, and those of two who met, but seldom."
 
-	| seeds differences failed compared checked missed |
+	| seeds differences failed compared checked missed unwanted |
 	seeds := self seeds.
 	differences := OrderedCollection new.
-	failed := compared := checked := missed := 0.
+	failed := compared := checked := missed := unwanted := 0.
 	seeds do: [ :seed |
 			| program |
 			program := YJudgeAuthorsProgram seed: seed on: judge.
@@ -95,12 +95,14 @@ YJudgeTest >> testAuthorsPrograms [
 			program hasFailedInYjs ifTrue: [ failed := failed + 1 ].
 			compared := compared + program numberOfComparisons.
 			checked := checked + program formattingLog numberOfChecks.
-			missed := missed + program formattingLog numberOfMissed ].
+			missed := missed + program formattingLog numberOfMissed.
+			program formattingLog numberOfUnwanted > 0 ifTrue: [ unwanted := unwanted + 1 ] ].
 	self assertEmpty: differences.
 	self assert: failed * 20 <= seeds size.
 	self assert: compared > seeds size.
 	self assert: checked > seeds size.
-	self assert: missed * 100 <= checked
+	self assert: missed * 100 <= checked.
+	self assert: unwanted * 100 <= seeds size
 ]
 
 { #category : 'tests' }
@@ -189,6 +191,13 @@ YJudgeTest >> testSessionThroughTheServerOfYjs [
 	self checkSessionThrough: 'ws://127.0.0.1:' , (judge call: { ('do' -> 'serve') } asDictionary) printString
 ]
 
+{ #category : 'tests' }
+YJudgeTest >> testValueThatNobodyChoseIsCaught [
+	"It needs two people whose ranges meet offline, so only a few programs have one."
+
+	self assert: (self timesUnwanted: #nobodyForgotten) > (self timesUnwanted: nil)
+]
+
 { #category : 'private' }
 YJudgeTest >> timesCaught: aSymbol [
 
@@ -210,6 +219,18 @@ YJudgeTest >> timesCaught: aSymbol in: aProgramClass of: anInteger [
 			  program := aProgramClass seed: seed on: judge.
 			  program fault: aSymbol.
 			  program difference isNotNil ]
+]
+
+{ #category : 'private' }
+YJudgeTest >> timesUnwanted: aSymbol [
+	"Answer in how many programs a comparison that goes wrong in this way names somebody for a formatting that nobody chose."
+
+	^ (1 to: 120) count: [ :seed |
+			  | program |
+			  program := YJudgeAuthorsProgram seed: seed on: judge.
+			  program fault: aSymbol.
+			  program difference.
+			  program formattingLog numberOfUnwanted > 0 ]
 ]
 
 { #category : 'private' }

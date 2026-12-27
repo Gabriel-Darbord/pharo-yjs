@@ -91,9 +91,15 @@ them alone, and looks up each of their elements.
 
 Yjs does not tell who formatted a text either. So `YJudgeFormattingLog` writes it
 down while the program runs: it asks for the formatting before and after each
-change that a copy makes itself. Whom a comparison names must have done it. The
-log also counts the times when somebody was not named, because the document
-[does not say it](authors.md#who-formatted). The test allows one in a hundred.
+change that a copy makes itself. When somebody gave a text its formatting, the
+comparison must name them. The document
+[does not say everything](authors.md#who-formatted), so the log counts two things
+that the test allows in one of a hundred:
+
+- Several people did the same offline, and the comparison names only one of them.
+- Nobody chose the formatting, because the changes of several people met, and the
+  comparison names one person alone. The test counts the programs with such a case.
+  A label that several copies use is not counted, as it can stand for all of them.
 
 In a few programs Yjs itself fails, because the deletion of a record arrives
 [before the new record](authors.md#when-several-labels-fit). Such a program ends
@@ -103,8 +109,9 @@ twenty.
 `YJudgeFaultyUserData` makes three mistakes on purpose: it blames who wrote a text
 for its deletion, records what others deleted, or looks one element too far behind
 an emoji. `YJudgeFaultyComparisonReader` makes a fourth one: it takes who wrote
-the last mark in front of a text for who formatted it. The tests check that the
-programs find each of them.
+the last mark in front of a text for who formatted it.
+`YJudgeTrustingComparisonReader` makes a fifth one: it never says that nobody may
+have chosen a formatting. The tests check that the programs find each of them.
 
 **Sessions.** Copies in Pharo, with `YClient`, and in Node, with `y-websocket`,
 type at the same time through a server: first the one of `@y/websocket-server`,

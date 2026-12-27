@@ -40,13 +40,19 @@ YJudgeAuthorsCopy >> attach: aDictionary [
 { #category : 'private' }
 YJudgeAuthorsCopy >> comparisonOf: aDictionary [
 
-	^ ((fault = #lastMarkBlamed
-		    ifTrue: [ YJudgeFaultyComparisonReader ]
-		    ifFalse: [ YTextComparisonReader ])
+	^ (self comparisonReader
 		   of: roots first
 		   from: (snapshots at: (aDictionary at: 'from') + 1)
 		   to: (snapshots at: (aDictionary at: 'to') + 1)
 		   people: people) comparison
+]
+
+{ #category : 'private' }
+YJudgeAuthorsCopy >> comparisonReader [
+
+	fault = #lastMarkBlamed ifTrue: [ ^ YJudgeFaultyComparisonReader ].
+	fault = #nobodyForgotten ifTrue: [ ^ YJudgeTrustingComparisonReader ].
+	^ YTextComparisonReader
 ]
 
 { #category : 'private' }

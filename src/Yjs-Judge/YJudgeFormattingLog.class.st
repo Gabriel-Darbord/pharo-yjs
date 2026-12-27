@@ -7,8 +7,7 @@ I also count, as no document can always tell it:
 
 - `numberOfNeedless`: it named several, and only one did it.
 - `numberOfMissed`: it named one, and another one did the same without knowing of it.
-
-When nobody gave an element its value, because it comes from changes of several people that met, I say nothing.
+- `numberOfUnwanted`: it named one alone, and nobody gave the element this value. It comes from changes of several people that met, and the comparison must say that somebody unknown can have done it. There are a few that it cannot see: see docs/authors.md.
 "
 Class {
 	#name : 'YJudgeFormattingLog',
@@ -19,7 +18,8 @@ Class {
 		'numberOfNeedless',
 		'numberOfMissed',
 		'places',
-		'sharedLabels'
+		'sharedLabels',
+		'numberOfUnwanted'
 	],
 	#category : 'Yjs-Judge',
 	#package : 'Yjs-Judge'
@@ -66,6 +66,17 @@ YJudgeFormattingLog >> client: anInteger labels: aCollection update: aByteArray 
 			 values: values;
 			 before: before;
 			 yourself)
+]
+
+{ #category : 'private' }
+YJudgeFormattingLog >> count: anArray for: anElement doneBy: aCollection among: allChanges [
+	"aCollection has the changes that gave the element its value."
+
+	numberOfChecks := numberOfChecks + 1.
+	anArray third size = 1 ifTrue: [
+			(self hasSeveralIn: aCollection for: anElement among: allChanges) ifTrue: [ numberOfMissed := numberOfMissed + 1 ].
+			^ self ].
+	(aCollection collect: [ :each | each client ] as: Set) size = 1 ifTrue: [ numberOfNeedless := numberOfNeedless + 1 ]
 ]
 
 { #category : 'private' }
@@ -130,7 +141,7 @@ YJudgeFormattingLog >> initialize [
 	super initialize.
 	changes := OrderedCollection new.
 	sharedLabels := #(  ).
-	numberOfChecks := numberOfNeedless := numberOfMissed := 0
+	numberOfChecks := numberOfNeedless := numberOfMissed := numberOfUnwanted := 0
 ]
 
 { #category : 'private' }
@@ -148,16 +159,29 @@ YJudgeFormattingLog >> is: aPlace in: aRange of: aChange [
 YJudgeFormattingLog >> is: anArray rightFor: anElement with: aString among: aCollection [
 	"anArray has the attribute, the status, and the candidates."
 
-	| those named |
+	| those named isAround |
 	those := aCollection select: [ :each | (each valueAt: anElement) = aString ].
-	those ifEmpty: [ ^ true ].
-	numberOfChecks := numberOfChecks + 1.
 	named := aCollection select: [ :change | anArray third anySatisfy: [ :each | self can: change be: each ] ].
-	(those includesAny: named) ifFalse: [ ^ named anySatisfy: [ :each | self has: each setAround: anElement to: aString ] ].
-	anArray third size = 1
-		ifTrue: [ (self hasSeveralIn: those for: anElement among: aCollection) ifTrue: [ numberOfMissed := numberOfMissed + 1 ] ]
-		ifFalse: [ (those collect: [ :each | each client ] as: Set) size = 1 ifTrue: [ numberOfNeedless := numberOfNeedless + 1 ] ].
+	(those includesAny: named) ifTrue: [
+			self
+				count: anArray
+				for: anElement
+				doneBy: those
+				among: aCollection.
+			^ true ].
+	isAround := named anySatisfy: [ :each | self has: each setAround: anElement to: aString ].
+	those ifNotEmpty: [
+			numberOfChecks := numberOfChecks + 1.
+			^ isAround ].
+	(isAround not and: [ self isSureOf: anArray ]) ifTrue: [ numberOfUnwanted := numberOfUnwanted + 1 ].
 	^ true
+]
+
+{ #category : 'private' }
+YJudgeFormattingLog >> isSureOf: anArray [
+	"Answer whether the comparison names one person and nobody else. A label that several copies use can stand for all who met there."
+
+	^ anArray second = 'known' and: [ anArray third noneSatisfy: [ :each | sharedLabels includesAny: each last ] ]
 ]
 
 { #category : 'private' }
@@ -186,6 +210,12 @@ YJudgeFormattingLog >> numberOfMissed [
 YJudgeFormattingLog >> numberOfNeedless [
 
 	^ numberOfNeedless
+]
+
+{ #category : 'accessing' }
+YJudgeFormattingLog >> numberOfUnwanted [
+
+	^ numberOfUnwanted
 ]
 
 { #category : 'initialization' }

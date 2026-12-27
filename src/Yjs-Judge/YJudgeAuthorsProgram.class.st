@@ -3,7 +3,7 @@ I am a random program of three to five copies whose people say who they are, wit
 
 In the end all copies hold the same records. A copy that is in both gives the same answers for each element, and tells the same changes between its snapshots. The judge builds both texts of each YTextComparison again from its spans, and looks up who removed each element. Who formatted it is checked against my `formattingLog`. The same is then done by somebody new, who has only the saved bytes of one copy.
 
-`fault` is one of a YJudgeFaultyUserData, or #lastMarkBlamed for a YJudgeFaultyComparisonReader, or one of my superclass.
+`fault` is one of a YJudgeFaultyUserData, or #lastMarkBlamed for a YJudgeFaultyComparisonReader, or #nobodyForgotten for a YJudgeTrustingComparisonReader, or one of my superclass.
 "
 Class {
 	#name : 'YJudgeAuthorsProgram',
@@ -123,7 +123,7 @@ YJudgeAuthorsProgram >> copyOf: kind at: index client: anInteger [
 	| copy |
 	clients add: anInteger.
 	copy := super copyOf: kind at: index client: anInteger.
-	(#( writerBlamed recordedTwice shiftedRange lastMarkBlamed ) includes: fault) ifTrue: [ copy isTwin ifTrue: [ copy here fault: fault ] ].
+	(#( writerBlamed recordedTwice shiftedRange lastMarkBlamed nobodyForgotten ) includes: fault) ifTrue: [ copy isTwin ifTrue: [ copy here fault: fault ] ].
 	^ copy
 ]
 
