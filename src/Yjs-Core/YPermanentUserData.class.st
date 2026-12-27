@@ -180,7 +180,7 @@ YPermanentUserData >> labelOfDeleted: anId [
 YPermanentUserData >> labels [
 	"Answer the labels that the document has, in the order in which they arrived here."
 
-	^ document critical: [ records keys asArray select: [ :each | self isThere: each ] ]
+	^ document critical: [ Array streamContents: [ :stream | self liveRecordsDo: [ :label :record | stream nextPut: label ] ] ]
 ]
 
 { #category : 'asking' }
@@ -194,7 +194,10 @@ YPermanentUserData >> labelsOfClient: anInteger [
 YPermanentUserData >> labelsOfDeleted: anId [
 	"Answer all labels under which a deletion of the element is recorded. Two people can delete the same thing before they hear of each other. When there is none, the element is there, or nobody recorded who deleted it."
 
-	^ document critical: [ self labels select: [ :each | (records at: each) deleted includesClient: anId client clock: anId clock ] ]
+	^ document critical: [
+			  Array streamContents: [ :stream |
+					  self liveRecordsDo: [ :label :record |
+						  (record deleted includesClient: anId client clock: anId clock) ifTrue: [ stream nextPut: label ] ] ] ]
 ]
 
 { #category : 'asking' }
@@ -206,8 +209,8 @@ YPermanentUserData >> labelsOfDeleted: anId length: anInteger do: aBlock [
 			endClock := anId clock + anInteger.
 			found := OrderedCollection new.
 			clocks := Set with: anId clock with: endClock.
-			self labels do: [ :label |
-					(records at: label) deleted
+			self liveRecordsDo: [ :label :record |
+					record deleted
 						rangesOf: anId client
 						from: anId clock
 						to: endClock
@@ -228,6 +231,13 @@ YPermanentUserData >> labelsOfDeleted: anId length: anInteger do: aBlock [
 YPermanentUserData >> later: aBlock [
 
 	pending add: aBlock
+]
+
+{ #category : 'private - reading' }
+YPermanentUserData >> liveRecordsDo: aBlock [
+	"Evaluate aBlock with each label that the document has, and with its record."
+
+	records keysAndValuesDo: [ :label :record | record isGone ifFalse: [ aBlock value: label value: record ] ]
 ]
 
 { #category : 'writing' }

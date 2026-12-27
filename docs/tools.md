@@ -12,6 +12,8 @@ The group `Tools` is part of the usual load. It adds panes to the inspector:
 | a `YText` | Text, Formatting | the text, and its parts with their attributes |
 | a `YXmlFragment` | XML | the nodes as text |
 | a `YHistory` | Changes | each change, and the document after it |
+| | Compare | what happened to a text between two changes, and who did it |
+| a `YTextComparison` | Who changed it | each change, with how its author is known |
 
 Yjs does not know when a change was made. To see the history of a document, make
 a `YHistory` before the changes come, and inspect it:
@@ -20,6 +22,14 @@ a `YHistory` before the changes come, and inspect it:
 history := YHistory of: document.
 "... people edit ..."
 history inspect
+```
+
+`Compare` reads the labels of [`YPermanentUserData`](authors.md) when the document
+has some. Without them it shows the client numbers. This makes a history of two
+people who work offline, and of one who comes back:
+
+```st
+YHistory exampleOfTwoAuthors inspect
 ```
 
 ## The notepad

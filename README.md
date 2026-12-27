@@ -66,6 +66,8 @@ This loads the documents, and what the inspector shows of them. For more, send
 
 - [Documents and shared types](docs/documents.md): maps, lists, texts and XML,
   transactions, events, undo, cursors and snapshots.
+- [Who wrote and who removed a text](docs/authors.md): labels that every copy
+  can read, and a comparison of two revisions.
 - [What "become the same" means](docs/convergence.md): what is promised, and
   what is not.
 - [Values and text](docs/values.md): what a document can hold, and how
@@ -90,7 +92,11 @@ This loads the documents, and what the inspector shows of them. For more, send
   the notepad shows plain text.
 - Encryption and accounts. The server can ask your code who may have which
   document. Put a proxy with TLS before it when it leaves your computer.
-- `PermanentUserData` of Yjs, which remembers who wrote what.
+- Proof of who wrote something. `YPermanentUserData` reads and writes the labels
+  of `PermanentUserData`, which Yjs calls an experiment. A label is what somebody
+  wrote into the document, and everybody with the document can read it. It is off
+  until you [turn it on](docs/authors.md). `YHistory` is something else: it is only
+  in Pharo, and tells one copy when a change came and from where.
 
 ## Is this what you need?
 

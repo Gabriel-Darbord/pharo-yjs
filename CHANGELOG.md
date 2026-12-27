@@ -9,9 +9,14 @@
 - Transactions, and events that tell what changed.
 - Merge, compare and hide the content of updates without a document.
 - Undo and redo the changes of one origin.
+- Labels for who wrote and who removed a text, in the format of
+  `PermanentUserData` of Yjs. They are off until you ask for them.
+- Compare two revisions of a text, with who made each change and how that is
+  known.
 - A client and a server for `y-websocket`, with awareness, limits, and documents
   that are kept in a folder.
-- Panes of the inspector for a document, its shared types and its history.
+- Panes of the inspector for a document, its shared types, its history, and a
+  comparison of two revisions.
 - A notepad: one text in a window of Pharo and in a web page.
 - A comparison with the unmodified Yjs in Node, with random programs, long
   sessions over the network and recordings of real typing.
