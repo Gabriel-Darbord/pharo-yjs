@@ -81,6 +81,17 @@ YUserRecord >> clients [
 ]
 
 { #category : 'private' }
+YUserRecord >> clientsAddedIn: anEvent [
+	"Several can come at once. Answer them in the order of the array, as this is the order in which a record that replaces me gets them, in Yjs too."
+
+	| added |
+	added := self clientsIn: (self valuesAddedIn: anEvent).
+	^ added size < 2
+		  ifTrue: [ added ]
+		  ifFalse: [ self clients select: [ :each | added includes: each ] ]
+]
+
+{ #category : 'private' }
 YUserRecord >> clientsIn: aCollection [
 
 	^ aCollection asArray select: [ :each | each isInteger ]
@@ -174,7 +185,7 @@ YUserRecord >> valuesAddedIn: anEvent [
 YUserRecord >> whenClientsAddedDo: aBlock for: anObject [
 	"Evaluate aBlock with the numbers of the clients that came. The subscription belongs to anObject."
 
-	ids whenChangedDo: [ :event | aBlock value: (self clientsIn: (self valuesAddedIn: event)) ] for: anObject
+	ids whenChangedDo: [ :event | aBlock value: (self clientsAddedIn: event) ] for: anObject
 ]
 
 { #category : 'observing' }
