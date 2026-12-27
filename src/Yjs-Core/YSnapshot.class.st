@@ -154,6 +154,16 @@ YSnapshot >> includes: anItem [
 ]
 
 { #category : 'testing' }
+YSnapshot >> includesAllOf: aSnapshot [
+	"Answer whether I can be a later state than aSnapshot: I know all its elements, and all that was deleted there is deleted here."
+
+	aSnapshot stateVector clientsAndClocksDo: [ :client :clock | (stateVector clockOf: client) < clock ifTrue: [ ^ false ] ].
+	^ (YDeleteSet merge: {
+			   deletions.
+			   aSnapshot deletions }) = deletions
+]
+
+{ #category : 'testing' }
 YSnapshot >> knows: anItem [
 	"Answer whether anItem was there already, deleted or not."
 

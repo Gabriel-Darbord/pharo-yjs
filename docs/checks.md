@@ -14,7 +14,6 @@ the documents that Yjs 13.2 wrote. These tests of Yjs have none:
 
 | Test of Yjs | Why |
 | --- | --- |
-| `PermanentUserData` | This class is not part of this library. |
 | Random programs (`Repeat...`) | The judge below runs them, beside Yjs. |
 | `StructReferences` | It checks a table of functions. `testKindsOfContent` reads and writes each kind of content. |
 | `FailsObjectManipulationInDevMode` | Yjs freezes objects, and this library copies them. |
@@ -26,6 +25,11 @@ the documents that Yjs 13.2 wrote. These tests of Yjs have none:
 
 Yjs has two events that are left out here, `beforeAllTransactions` and
 `beforeObserverCalls`, because other events tell the same.
+
+`node judge/authors.mjs` checks what `PermanentUserData` does in Yjs itself. It
+downloads the tests of Yjs that use it and the tests of snapshots, at a pinned
+version, and runs them. Then it checks each case of [Who wrote and who removed a
+text](authors.md) with Yjs alone. `YPermanentUserDataTest` has the same cases.
 
 ## The judge
 
@@ -72,6 +76,43 @@ as the one with the seed 404568.
 Two tests make a mistake on purpose, a lost update and a changed text, and check
 that the judge sees it.
 
+**Programs about authors.** `YJudgeAuthorsProgram` has three to five copies. They
+take labels, some of them the same one, and say sometimes who somebody else is.
+They work without a network for a while and come back. In the end a new copy reads
+the bytes that one of them saved. These things must be the same in Pharo and in
+Yjs:
+
+- the bytes of the records, and that a reader writes nothing,
+- the label of each client, and of each deleted element,
+- the deltas between two snapshots, with the labels.
+
+Yjs has no `YTextComparison`. So Node gets its spans, builds both texts again from
+them alone, and looks up each of their elements.
+
+Yjs does not tell who formatted a text either. So `YJudgeFormattingLog` writes it
+down while the program runs: it asks for the formatting before and after each
+change that a copy makes itself. When somebody gave a text its formatting, the
+comparison must name them. The document
+[does not say everything](authors.md#who-formatted), so the log counts two things
+that the test allows in one of a hundred:
+
+- Several people did the same offline, and the comparison names only one of them.
+- Nobody chose the formatting, because the changes of several people met, and the
+  comparison names one person alone. The test counts the programs with such a case.
+  A label that several copies use is not counted, as it can stand for all of them.
+
+In a few programs Yjs itself fails, because the deletion of a record arrives
+[before the new record](authors.md#when-several-labels-fit). Such a program ends
+there and is not counted as a difference. The test allows it in one program of
+twenty.
+
+`YJudgeFaultyUserData` makes three mistakes on purpose: it blames who wrote a text
+for its deletion, records what others deleted, or looks one element too far behind
+an emoji. `YJudgeFaultyComparisonReader` makes a fourth one: it takes who wrote
+the last mark in front of a text for who formatted it.
+`YJudgeTrustingComparisonReader` makes a fifth one: it never says that nobody may
+have chosen a formatting. The tests check that the programs find each of them.
+
 **Sessions.** Copies in Pharo, with `YClient`, and in Node, with `y-websocket`,
 type at the same time through a server: first the one of `@y/websocket-server`,
 then `YServer`. Their connections are cut and restored. In the end all must be
@@ -80,7 +121,7 @@ the same.
 | Variable | Meaning |
 | --- | --- |
 | `YJS_JUDGE_PORT` | where the judge is; without it these tests are skipped |
-| `YJS_JUDGE_PROGRAMS` | how many random programs run |
+| `YJS_JUDGE_PROGRAMS` | how many random programs of each kind run |
 | `YJS_JUDGE_SEED` | the first seed |
 | `YJS_JUDGE_SECONDS` | how long a session is |
 

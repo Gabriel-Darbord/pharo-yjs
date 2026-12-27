@@ -81,6 +81,31 @@ YJudgeTest >> tearDown [
 ]
 
 { #category : 'tests' }
+YJudgeTest >> testAuthorsPrograms [
+	"Yjs itself fails in a few programs, see judge/authors.mjs. The others must have something to compare. The text can lose the traces of one of several people who set the same formatting offline, and those of two who met, but seldom."
+
+	| seeds differences failed compared checked missed unwanted |
+	seeds := self seeds.
+	differences := OrderedCollection new.
+	failed := compared := checked := missed := unwanted := 0.
+	seeds do: [ :seed |
+			| program |
+			program := YJudgeAuthorsProgram seed: seed on: judge.
+			program difference ifNotNil: [ :text | differences add: seed -> text ].
+			program hasFailedInYjs ifTrue: [ failed := failed + 1 ].
+			compared := compared + program numberOfComparisons.
+			checked := checked + program formattingLog numberOfChecks.
+			missed := missed + program formattingLog numberOfMissed.
+			program formattingLog numberOfUnwanted > 0 ifTrue: [ unwanted := unwanted + 1 ] ].
+	self assertEmpty: differences.
+	self assert: failed * 20 <= seeds size.
+	self assert: compared > seeds size.
+	self assert: checked > seeds size.
+	self assert: missed * 100 <= checked.
+	self assert: unwanted * 100 <= seeds size
+]
+
+{ #category : 'tests' }
 YJudgeTest >> testChangedTextIsCaught [
 
 	self assert: (self timesCaught: #changedText) > 80
@@ -96,6 +121,33 @@ YJudgeTest >> testCopiesThatStayDifferentInYjs [
 	self assert: program isApartInYjs.
 	self assertEmpty: (YJudgeProgram runFrom: 404568 to: 404568 on: judge).
 	self deny: (YJudgeProgram seed: 1 on: judge) isApartInYjs
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testDeletionBlamedOnTheWriterIsCaught [
+	"Often a text is removed by who wrote it, and then the answer is right."
+
+	self assert: (self timesCaught: #writerBlamed in: YJudgeAuthorsProgram) > 20
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testDeletionRecordedTwiceIsCaught [
+
+	self assert: (self timesCaught: #recordedTwice in: YJudgeAuthorsProgram) > 60
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testDeletionShiftedBehindAnEmojiIsCaught [
+	"It shows only where such a character is, and where the neighbour was removed by somebody else."
+
+	self assert: (self timesCaught: #shiftedRange in: YJudgeAuthorsProgram) > 15
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testFormattingBlamedOnTheLastMarkIsCaught [
+	"It shows only where somebody formats inside the new formatting of somebody else, so it takes more programs."
+
+	self assert: (self timesCaught: #lastMarkBlamed in: YJudgeAuthorsProgram of: 300) > 3
 ]
 
 { #category : 'tests' }
@@ -139,18 +191,46 @@ YJudgeTest >> testSessionThroughTheServerOfYjs [
 	self checkSessionThrough: 'ws://127.0.0.1:' , (judge call: { ('do' -> 'serve') } asDictionary) printString
 ]
 
+{ #category : 'tests' }
+YJudgeTest >> testValueThatNobodyChoseIsCaught [
+	"It needs two people whose ranges meet offline, so only a few programs have one."
+
+	self assert: (self timesUnwanted: #nobodyForgotten) > (self timesUnwanted: nil)
+]
+
 { #category : 'private' }
 YJudgeTest >> timesCaught: aSymbol [
+
+	^ self timesCaught: aSymbol in: YJudgeProgram
+]
+
+{ #category : 'private' }
+YJudgeTest >> timesCaught: aSymbol in: aProgramClass [
 	"Answer how many of a hundred programs that go wrong in this way end in a difference."
 
-	^ (1 to: 100) count: [ :seed |
-			  [
-				  (YJudgeProgram seed: seed on: judge)
-					  fault: aSymbol;
-					  run.
-				  false ]
-				  on: YJudgeDifference
-				  do: [ true ] ]
+	^ self timesCaught: aSymbol in: aProgramClass of: 100
+]
+
+{ #category : 'private' }
+YJudgeTest >> timesCaught: aSymbol in: aProgramClass of: anInteger [
+
+	^ (1 to: anInteger) count: [ :seed |
+			  | program |
+			  program := aProgramClass seed: seed on: judge.
+			  program fault: aSymbol.
+			  program difference isNotNil ]
+]
+
+{ #category : 'private' }
+YJudgeTest >> timesUnwanted: aSymbol [
+	"Answer in how many programs a comparison that goes wrong in this way names somebody for a formatting that nobody chose."
+
+	^ (1 to: 120) count: [ :seed |
+			  | program |
+			  program := YJudgeAuthorsProgram seed: seed on: judge.
+			  program fault: aSymbol.
+			  program difference.
+			  program formattingLog numberOfUnwanted > 0 ]
 ]
 
 { #category : 'private' }

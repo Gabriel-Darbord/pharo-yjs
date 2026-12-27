@@ -127,6 +127,19 @@ YText >> asDeltaIn: aSnapshot since: anotherSnapshot changes: aBlock [
 		  changes: aBlock
 ]
 
+{ #category : 'history' }
+YText >> asDeltaIn: aSnapshot since: anotherSnapshot people: aPermanentUserData [
+	"Answer the same, and `ychange` has a `user` too: the label that Yjs finds for who added or removed the text. An item that several people removed shows only one of them: see YTextComparison."
+
+	^ self asDeltaIn: aSnapshot since: anotherSnapshot changes: [ :kind :id |
+			  OrderedDictionary new
+				  at: 'user' put: (kind = #removed
+						   ifTrue: [ aPermanentUserData labelOfDeleted: id ]
+						   ifFalse: [ aPermanentUserData labelOfClient: id client ]);
+				  at: 'type' put: kind asString;
+				  yourself ]
+]
+
 { #category : 'converting' }
 YText >> asPlainValue [
 

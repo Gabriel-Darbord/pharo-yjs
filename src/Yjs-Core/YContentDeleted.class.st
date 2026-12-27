@@ -26,6 +26,12 @@ YContentDeleted >> integrateItem: anItem in: aTransaction [
 ]
 
 { #category : 'testing' }
+YContentDeleted >> isCollected [
+
+	^ true
+]
+
+{ #category : 'testing' }
 YContentDeleted >> isCountable [
 
 	^ false

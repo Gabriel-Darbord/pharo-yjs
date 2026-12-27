@@ -229,6 +229,12 @@ YJudgeCopy >> isSynced: aDictionary [
 	^ client isSynced
 ]
 
+{ #category : 'testing' }
+YJudgeCopy >> isTwin [
+
+	^ false
+]
+
 { #category : 'session' }
 YJudgeCopy >> leave: aDictionary [
 

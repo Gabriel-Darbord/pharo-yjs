@@ -37,6 +37,25 @@ YHistory class >> of: aDocument [
 	^ self new setDocument: aDocument
 ]
 
+{ #category : 'comparing' }
+YHistory >> compareFrom: first to: last people: aPermanentUserData text: aBlock [
+	"Compare a text after so many of my changes with the same text after more of them. aBlock gets a document and answers the text in it. As I keep the updates, the document itself may collect what is deleted. aPermanentUserData tells the labels, or is nil."
+
+	| result before updates |
+	(first between: 0 and: last) ifFalse: [ SubscriptOutOfBounds signalFor: first ].
+	updates := self updatesTo: last.
+	result := self newDocument isCollecting: false.
+	result transact: [
+			(updates first: first + 1) do: [ :each | result applyUpdate: each ].
+			before := YSnapshot of: result.
+			(updates allButFirst: first + 1) do: [ :each | result applyUpdate: each ] ].
+	^ YTextComparison
+		  of: (aBlock value: result)
+		  from: before
+		  to: (YSnapshot of: result)
+		  people: aPermanentUserData
+]
+
 { #category : 'accessing' }
 YHistory >> document [
 
@@ -54,9 +73,8 @@ YHistory >> documentAt: anInteger [
 	"Answer a new document that is as it was after so many of my changes. 0 is before the first one."
 
 	| result updates |
-	updates := document critical: [ { start } , ((entries first: anInteger) collect: [ :each | each update ]) ].
-	result := YDocument new.
-	document roots keysAndValuesDo: [ :name :type | result rootNamed: name type: type class ].
+	updates := self updatesTo: anInteger.
+	result := self newDocument.
 	result transact: [ updates do: [ :each | result applyUpdate: each ] ].
 	^ result
 ]
@@ -66,6 +84,20 @@ YHistory >> entries [
 	"Answer the changes, the oldest one first."
 
 	^ document critical: [ entries asArray ]
+]
+
+{ #category : 'comparing' }
+YHistory >> entriesThatAdded: aSpan [
+	"Answer the changes that brought the text of a YTextSpan here, the oldest one first. Their time is when they came to this copy, and their origin is what this copy said. No other copy knows either of them."
+
+	^ self entries select: [ :each | each added: aSpan ]
+]
+
+{ #category : 'comparing' }
+YHistory >> entriesThatRemoved: aSpan [
+	"Answer the changes that removed the text of a YTextSpan here. It can be another one than in the copy of who removed it."
+
+	^ self entries select: [ :each | each removed: aSpan ]
 ]
 
 { #category : 'private' }
@@ -103,6 +135,16 @@ YHistory >> limit: anInteger [
 ]
 
 { #category : 'private' }
+YHistory >> newDocument [
+	"Answer an empty document that knows the kinds of the roots."
+
+	| result |
+	result := YDocument new.
+	document roots keysAndValuesDo: [ :name :type | result rootNamed: name type: type class ].
+	^ result
+]
+
+{ #category : 'private' }
 YHistory >> note: anEvent [
 
 	entries add: (YHistoryEntry time: DateAndTime now origin: anEvent origin update: anEvent update).
@@ -129,4 +171,11 @@ YHistory >> stop [
 	"What I have stays readable."
 
 	document stopTelling: self
+]
+
+{ #category : 'private' }
+YHistory >> updatesTo: anInteger [
+	"Answer the state from which I started, and the changes up to this one."
+
+	^ document critical: [ { start } , ((entries first: anInteger) collect: [ :each | each update ]) ]
 ]

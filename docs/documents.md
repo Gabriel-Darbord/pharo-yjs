@@ -206,6 +206,10 @@ history := YHistory of: document.
 ((history documentAt: 1) getText: 'text') string. "'one'"
 ```
 
+`YTextComparison` tells what happened to a text between two snapshots. With
+labels in the document it also tells who did it, see
+[Who wrote and who removed a text](authors.md).
+
 ## Several processes
 
 A document has a lock. A transaction and an update take it, so two processes

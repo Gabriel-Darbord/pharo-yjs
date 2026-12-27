@@ -15,6 +15,13 @@ Class {
 }
 
 { #category : 'instance creation' }
+YDeleteSet class >> fromBytes: aByteArray [
+	"Read a set that stands alone, as in the records of a YPermanentUserData. Yjs always writes it in version 1 of the format."
+
+	^ (self readFrom: (YUpdateDecoderV1 on: aByteArray)) compact
+]
+
+{ #category : 'instance creation' }
 YDeleteSet class >> merge: aCollection [
 	"Answer a set of what the delete sets in aCollection hold together."
 
@@ -62,6 +69,12 @@ YDeleteSet >> addAll: aDeleteSet [
 YDeleteSet >> addClient: aClient clock: aClock length: aLength [
 
 	(self rangesOrNewOf: aClient) addLast: (YDeleteRange clock: aClock length: aLength)
+]
+
+{ #category : 'converting' }
+YDeleteSet >> asBytes [
+
+	^ YUpdateEncoderV1 streamContents: [ :encoder | self writeOn: encoder ]
 ]
 
 { #category : 'accessing' }
@@ -173,6 +186,28 @@ YDeleteSet >> printOn: aStream [
 YDeleteSet >> rangesOf: aClient [
 
 	^ ranges at: aClient ifAbsent: [ #(  ) ]
+]
+
+{ #category : 'enumerating' }
+YDeleteSet >> rangesOf: aClient from: aClock to: endClock do: aBlock [
+	"Evaluate aBlock with each part of my ranges that is between aClock and endClock, which does not belong to it. I must be compact."
+
+	| list low high |
+	list := ranges at: aClient ifAbsent: [ ^ self ].
+	low := 1.
+	high := list size + 1.
+	[ low < high ] whileTrue: [
+			| middle |
+			middle := low + high // 2.
+			(list at: middle) endClock <= aClock
+				ifTrue: [ low := middle + 1 ]
+				ifFalse: [ high := middle ] ].
+	[ low <= list size and: [ (list at: low) clock < endClock ] ] whileTrue: [
+			| range start |
+			range := list at: low.
+			start := range clock max: aClock.
+			aBlock value: (YDeleteRange clock: start length: (range endClock min: endClock) - start).
+			low := low + 1 ]
 ]
 
 { #category : 'private' }

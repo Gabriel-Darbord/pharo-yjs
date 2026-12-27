@@ -40,6 +40,45 @@ node judge/traces.mjs
 (YTrace fromFile: 'judge/traces/rustcode.json.gz' asFileReference) measure
 ```
 
+## Who wrote and who removed what
+
+An invented text by 100 people with 100 000 edits. Each person comes ten times, as
+a new client under the same [label](authors.md). In the end 44 444 pieces are
+removed, and the document has 2.6 MB.
+
+| | Time |
+| --- | ---: |
+| read the document | 430 ms |
+| read the labels | 61 ms |
+| compare two revisions, with labels | 655 ms |
+| compare two revisions, without labels | 295 ms |
+
+There are two ways to find who removed an element:
+
+| | One set for each label | One index of all deletions |
+| --- | ---: | ---: |
+| build it | with the labels | 23 ms more |
+| memory | 2.3 MB | 2.3 MB more |
+| one question | 25 µs | 0.1 µs |
+
+`YPermanentUserData` has one set for each label, as Yjs does, and finds a place in
+it by halving. An index answers much faster. But a comparison asks once for each
+removed piece, so an index saves less than half a second here. It doubles the
+memory, and has to follow each new deletion. So the simple way stays. A
+comparison goes through the text once, and never through the whole document for
+one question.
+
+For a formatting, a comparison also looks at marks in front of the place. It keeps
+only a limited number of them, and the ranges that are open there. So the time
+grows with the length of the text, also when a color holds everywhere. It grows
+faster only when very many ranges lie inside of each other.
+
+To measure again, load the group `Judge`. It takes some minutes to write the text:
+
+```st
+(YAuthorsMeasure users: 100 edits: 100000) measure
+```
+
 ## What costs time
 
 - **Many small transactions.** Each one tells its observers and makes an update.

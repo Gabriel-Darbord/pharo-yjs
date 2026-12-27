@@ -110,6 +110,13 @@ YContent >> integrateItem: anItem in: aTransaction [
 ]
 
 { #category : 'testing' }
+YContent >> isCollected [
+	"Answer whether only my length is left."
+
+	^ false
+]
+
+{ #category : 'testing' }
 YContent >> isCountable [
 	"Answer whether my elements count in the length of the type."
 
