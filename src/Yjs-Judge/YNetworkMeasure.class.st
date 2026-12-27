@@ -5,7 +5,7 @@ I measure what the network costs: a YServer and its clients, all in this image, 
 YNetworkMeasure new measure
 ```
 
-The times are medians. The virtual machine has a small table for what the sockets wait for, so make room before you measure the memory of many connections:
+Each number is the median of several. The virtual machine has a small table for what the sockets wait for, so make room before you measure the memory of many connections:
 
 ```
 Smalltalk vm maxExternalSemaphoresSilently: 8192
@@ -67,13 +67,13 @@ YNetworkMeasure >> initialize [
 
 { #category : 'measuring' }
 YNetworkMeasure >> measure [
-	"Answer a dictionary: times in milliseconds, and memory in bytes. The memory comes first, because an image that has done something else gives some of it back at any time."
+	"Answer a dictionary: times in milliseconds, and memory in bytes. Each number is the median of several."
 
 	| result |
 	result := OrderedDictionary new.
 	result
-		at: 'memory of 200 silent connections' put: (self memoryOfConnections: 200 saying: '');
-		at: 'memory of 200 connections that spoke' put: (self memoryOfConnections: 200 saying: (self wordsOfSize: 2000));
+		at: 'memory of 200 silent connections' put: (self memoryOfConnections: 200 saying: '' times: 3);
+		at: 'memory of 200 connections that spoke' put: (self memoryOfConnections: 200 saying: (self wordsOfSize: 2000) times: 3);
 		at: 'a small change reaches ten others' put: (self millisecondsToReach: 10 times: 500).
 	self documents keysAndValuesDo: [ :name :document | result at: 'open ' , name put: (self millisecondsToOpen: document times: 5) ].
 	^ result
@@ -85,10 +85,11 @@ YNetworkMeasure >> medianOf: aCollection [
 	^ aCollection asSortedCollection asArray at: aCollection size + 1 // 2
 ]
 
-{ #category : 'measuring' }
+{ #category : 'private' }
 YNetworkMeasure >> memoryOfConnections: anInteger saying: aString [
-	"Answer the memory of both ends of so many connections. Each one has a document of its own, where the server says something and the client the same. The documents count too."
+	"A connection that has ended keeps its objects for three seconds more, so wait until those of an earlier round are gone."
 
+	4 seconds wait.
 	^ self serveDuring: [
 			  | before |
 			  before := self usedMemory.
@@ -99,6 +100,16 @@ YNetworkMeasure >> memoryOfConnections: anInteger saying: aString [
 					  self say: aString in: client document andIn: (server documentNamed: name) ].
 			  1 second wait.
 			  self usedMemory - before ]
+]
+
+{ #category : 'measuring' }
+YNetworkMeasure >> memoryOfConnections: anInteger saying: aString times: times [
+	"Answer the memory of both ends of so many connections. Each one has a document of its own, where the server says something and the client the same. The documents count too.
+	The first round does not count: what is made once and then stays, or goes away because something else took its place, is not the memory of a connection."
+
+	| sizes |
+	sizes := (0 to: times) collect: [ :index | self memoryOfConnections: anInteger saying: aString ].
+	^ self medianOf: sizes allButFirst
 ]
 
 { #category : 'measuring' }
@@ -175,9 +186,10 @@ YNetworkMeasure >> serveDuring: aBlock [
 
 { #category : 'private' }
 YNetworkMeasure >> usedMemory [
+	"Answer how many bytes all objects need together. The virtual machine only tells how full its space for old objects is, and new ones are missing there."
 
 	3 timesRepeat: [ Smalltalk garbageCollect ].
-	^ Smalltalk vm oldSpace - Smalltalk vm freeOldSpaceSize
+	^ SystemNavigation default allObjects inject: 0 into: [ :sum :each | sum + each sizeInMemory ]
 ]
 
 { #category : 'private' }
