@@ -2,7 +2,7 @@
 //
 //   node authors.mjs            downloads the tests of Yjs, runs them, and checks each claim below
 //
-// docs/authors.md says these things to the reader, and YAuthorsTest in Pharo has the same cases:
+// docs/authors.md says these things to the reader, and YPermanentUserDataTest in Pharo has the same cases:
 // change them together. All labels and texts are invented.
 
 import assert from 'node:assert/strict'
