@@ -1,7 +1,9 @@
 "
 I am a mark in a text that says which value an attribute has from there on, for a YFormattingReader. Yjs writes most of them in pairs: the first, the `opener`, sets the value that somebody chose, and the second, the `closer`, sets the earlier value again behind the range.
 
-Nothing in the format tells which is which, so I may have no partner. Then I can be the one or the other.
+Nothing in the format tells which is which, so I may have no partner. Then I can be the one or the other. `isRepeating` says that another mark in front of me in the text has my value. Only then, or when I end the attribute, I can be a closer.
+
+`isRedundant` says that my value held already in front of me. `removers` are the labels of who removed me. I keep them because a comparison asks for them often.
 "
 Class {
 	#name : 'YFormatMark',
@@ -11,7 +13,10 @@ Class {
 		'opener',
 		'closer',
 		'place',
-		'turn'
+		'turn',
+		'isRedundant',
+		'removers',
+		'isRepeating'
 	],
 	#category : 'Yjs-Core-History',
 	#package : 'Yjs-Core',
@@ -22,6 +27,19 @@ Class {
 YFormatMark class >> item: anItem place: anInteger [
 
 	^ self new setItem: anItem place: anInteger
+]
+
+{ #category : 'accessing' }
+YFormatMark >> attributeValue [
+
+	^ item content value
+]
+
+{ #category : 'testing' }
+YFormatMark >> canOpen: aMark [
+	"A closer sets again what another mark in front of it said, or ends the attribute."
+
+	^ place < aMark place and: [ (self saysSameAs: aMark) not and: [ (aMark says: nil) or: [ aMark isRepeating ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -65,6 +83,13 @@ YFormatMark >> hasTextSince: aMark [
 	^ self clock - aMark clock > (turn - aMark turn)
 ]
 
+{ #category : 'initialization' }
+YFormatMark >> initialize [
+
+	super initialize.
+	isRedundant := isRepeating := false
+]
+
 { #category : 'testing' }
 YFormatMark >> isBehindLastIn: aStore [
 	"Answer whether I stand right behind what my client wrote just before me. What is inside of a new element was written after the element."
@@ -82,6 +107,30 @@ YFormatMark >> isBehindLastIn: aStore [
 YFormatMark >> isPaired [
 
 	^ opener isNotNil or: [ closer isNotNil ]
+]
+
+{ #category : 'testing' }
+YFormatMark >> isRedundant [
+
+	^ isRedundant
+]
+
+{ #category : 'accessing' }
+YFormatMark >> isRedundant: aBoolean [
+
+	isRedundant := aBoolean
+]
+
+{ #category : 'testing' }
+YFormatMark >> isRepeating [
+
+	^ isRepeating
+]
+
+{ #category : 'accessing' }
+YFormatMark >> isRepeating: aBoolean [
+
+	isRepeating := aBoolean
 ]
 
 { #category : 'accessing' }
@@ -109,16 +158,22 @@ YFormatMark >> place [
 	^ place
 ]
 
+{ #category : 'accessing' }
+YFormatMark >> removersIn: aComparisonReader [
+
+	^ removers ifNil: [ removers := (aComparisonReader deletionOf: item) labels ]
+]
+
 { #category : 'testing' }
 YFormatMark >> says: aValue [
 
-	^ YValue is: item content value flatSameAs: aValue
+	^ YValue is: self attributeValue flatSameAs: aValue
 ]
 
 { #category : 'testing' }
 YFormatMark >> saysSameAs: aMark [
 
-	^ self says: aMark item content value
+	^ self says: aMark attributeValue
 ]
 
 { #category : 'initialization' }
@@ -145,4 +200,11 @@ YFormatMark >> turn: anInteger [
 	"Say how many marks its client, or a client before it, wrote until me."
 
 	turn := anInteger
+]
+
+{ #category : 'accessing' }
+YFormatMark >> valueHash [
+	"Marks that say the same have the same one."
+
+	^ YValue flatHashOf: self attributeValue
 ]

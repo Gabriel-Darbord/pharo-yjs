@@ -161,6 +161,8 @@ Some things are not in the document, and a comparison cannot tell them:
 - **Several values, one over the other.** The marks do not always show who chose a
   value, also when everybody is online. Then somebody unknown is a candidate, even
   when the other candidate did it.
+- **Very many ranges around one place.** A comparison keeps only the marks that are
+  closest to a place. When they do not decide, somebody unknown is a candidate.
 - **Marks that a receiver removed.** See [below](#more-to-know).
 
 In rare cases a comparison says `#known` for a value that nobody chose. The marks

@@ -13,7 +13,7 @@ A mark in between that says something else, and that the label did not remove, s
 
 	(YFormattingProof that: 'user a' chose: aFormattingState) isGiven
 
-`unseen` are marks with this value of which nothing shows that the label knew them. `isSettled` says that a mark of the label gives the value here, so what stands in front of it has no effect any more. `isChosen` says that this mark is not just the end of a range. `answer` is nil until a mark decides.
+`unseen` are marks with this value of which nothing shows that the label knew them. `isSettled` says that the end of a range of the label gives the value here, so what stands in front of it has no effect any more. `answer` is nil until a mark decides.
 "
 Class {
 	#name : 'YFormattingProof',
@@ -23,7 +23,6 @@ Class {
 		'label',
 		'unseen',
 		'isSettled',
-		'isChosen',
 		'answer'
 	],
 	#category : 'Yjs-Core-History',
@@ -53,7 +52,7 @@ YFormattingProof >> hasRemovedAnotherValue [
 
 	^ state passed anySatisfy: [ :each |
 			  (state holds: each) not and: [
-				  (self canHaveRemoved: each) and: [ (state wasOfUse: each) and: [ (state isBesideRemovedText: each) not ] ] ] ]
+				  (self canHaveRemoved: each) and: [ (state isBesideRemovedText: each) not and: [ state wasOfUse: each ] ] ] ]
 ]
 
 { #category : 'testing' }
@@ -84,7 +83,7 @@ YFormattingProof >> initialize [
 
 	super initialize.
 	unseen := OrderedCollection new.
-	isSettled := isChosen := false
+	isSettled := false
 ]
 
 { #category : 'testing' }
@@ -96,14 +95,14 @@ YFormattingProof >> isEndedByItsClient: aMark [
 
 { #category : 'testing' }
 YFormattingProof >> isGiven [
-	"Go back from this place, mark by mark, until one of them decides."
+	"Go back from this place, mark by mark, until one of them decides. When the state does not keep all of them, nothing shows that there was no value before."
 
 	state passed reverseDo: [ :each |
 			(self hasSet: each)
 				ifTrue: [ self readOwn: each ]
 				ifFalse: [ self readOther: each ].
 			answer ifNotNil: [ ^ answer ] ].
-	^ (isSettled or: [ state holdsNothing ]) and: [ isChosen or: [ self hasRemovedAnotherValue ] ]
+	^ (isSettled or: [ state holdsNothing and: [ state isShortened not ] ]) and: [ self hasRemovedAnotherValue ]
 ]
 
 { #category : 'reading' }
@@ -122,7 +121,7 @@ YFormattingProof >> readOther: aMark [
 
 { #category : 'reading' }
 YFormattingProof >> readOwn: aMark [
-	"The label wrote aMark. When it says another value, the label must have removed it again. Otherwise somebody else ended what the label wanted here."
+	"The label wrote aMark. When it says another value, the label must have removed it again. Otherwise somebody else ended what the label wanted here. When it is just the end of a range, it does not show that the label chose the value."
 
 	(state holds: aMark) ifFalse: [
 			(isSettled or: [ self hasSurelyRemoved: aMark ]) ifFalse: [ answer := false ].
@@ -130,7 +129,7 @@ YFormattingProof >> readOwn: aMark [
 	(state isInRangeOf: aMark) ifTrue: [ ^ answer := true ].
 	(state isPresent: aMark) ifFalse: [ ^ self ].
 	isSettled := true.
-	aMark isPaired ifFalse: [ isChosen := true ]
+	aMark isPaired ifFalse: [ answer := true ]
 ]
 
 { #category : 'initialization' }

@@ -60,6 +60,19 @@ YTextComparisonTest >> assertRebuilds: aComparison [
 	self assertPositionsIn: aComparison
 ]
 
+{ #category : 'asserting' }
+YTextComparisonTest >> assertStepsGrowWithTextAfter: aBlock [
+	"In a text that is four times as long, a comparison that goes through it once takes about four times as many steps. One that goes back to its beginning for each change takes many more."
+
+	| few many |
+	few := self stepsToCompare: 20 after: aBlock.
+	many := self stepsToCompare: 80 after: aBlock.
+	self assert: many < (5 * few) description: [
+			'{1} steps became {2}' format: {
+					few.
+					many } ]
+]
+
 { #category : 'running' }
 YTextComparisonTest >> beginWith: aString [
 	"The first user writes aString, both have it, and the comparison begins there."
@@ -67,6 +80,35 @@ YTextComparisonTest >> beginWith: aString [
 	(self textIn: first) add: aString.
 	self exchange.
 	self remember
+]
+
+{ #category : 'running' }
+YTextComparisonTest >> beginWithManyColors: anInteger [
+	"The first user writes a red text and gives anInteger letters in it a color of their own."
+
+	(self textIn: first) add: (String new: 2 * anInteger withAll: $x).
+	self
+		format: 'color'
+		to: 'red'
+		from: 1
+		to: 2 * anInteger
+		in: first.
+	self colorLetters: anInteger in: first.
+	self exchange.
+	self remember
+]
+
+{ #category : 'running' }
+YTextComparisonTest >> colorLetters: anInteger in: aDocument [
+	"Every second letter gets a color that no other one has."
+
+	1 to: anInteger do: [ :index |
+			self
+				format: 'color'
+				to: (1000 * aDocument clientId + index) printString
+				from: 2 * index
+				to: 2 * index
+				in: aDocument ]
 ]
 
 { #category : 'accessing' }
@@ -113,6 +155,20 @@ YTextComparisonTest >> setUp [
 	people := YPermanentUserData on: first.
 	people mapTo: 'user a'.
 	(YPermanentUserData on: second) mapTo: 'user b'
+]
+
+{ #category : 'running' }
+YTextComparisonTest >> stepsToCompare: anInteger after: aBlock [
+	"Answer how many steps the virtual machine takes to compare a text with anInteger colors, when aBlock changed it for the second user. A clock would answer something else each time."
+
+	| steps |
+	self setUp.
+	self beginWithManyColors: anInteger.
+	aBlock value: anInteger.
+	self exchange.
+	steps := 0.
+	thisContext runSimulated: [ self comparison ] contextAtEachStep: [ :context | steps := steps + 1 ].
+	^ steps
 ]
 
 { #category : 'tests' }
@@ -382,6 +438,87 @@ YTextComparisonTest >> testFormattingInsideFormatting [
 		   'formatted at 8, written by user a: '' three'', bold from nil to true by user a' ).
 	self assert: (comparison changesOf: 'user a') size equals: 2.
 	self assertEmpty: (comparison changesOf: 'user b')
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingInsideTooManyRanges [
+	"Behind the middle of the text, more ranges are open than are kept. There somebody unknown is named too."
+
+	| depth changes |
+	depth := YFormattingState maximumPassed + 20.
+	(self textIn: first) add: (String new: 2 * depth withAll: $x).
+	self exchange.
+	self remember.
+	1 to: depth do: [ :index |
+			self
+				format: 'color'
+				to: index printString
+				from: index
+				to: 2 * depth - index
+				in: second ].
+	self exchange.
+	changes := self comparison changes.
+	self assert: (changes first formatting at: 'color') label equals: 'user b'.
+	changes do: [ :each | self assertCollection: (each formatting at: 'color') labels hasSameElements: #( 'user b' ) ].
+	self assert: (changes anySatisfy: [ :each | (each formatting at: 'color') status = #ambiguous ])
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingOfManyColorsAtOnce [
+	"A color holds everywhere in both revisions. The first letter is red and stays so."
+
+	self beginWithManyColors: 150.
+	self
+		format: 'color'
+		to: 'red'
+		from: 1
+		to: 300
+		in: second.
+	self exchange.
+	self assert: self comparison changes size equals: 150.
+	self comparison changes do: [ :each | self assert: (each formatting at: 'color') label equals: 'user b' ]
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingOfManyColorsTakenAway [
+	"The second user takes away all colors, and no mark is left that says so."
+
+	self beginWithManyColors: 150.
+	self
+		format: 'color'
+		to: nil
+		from: 1
+		to: 300
+		in: second.
+	self exchange.
+	self assert: self comparison changes size equals: 300.
+	self comparison changes do: [ :each | self assert: (each formatting at: 'color') label equals: 'user b' ]
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingOfManyColorsTakenAwayOneByOne [
+	"Each letter had a color of its own. The second user makes them plain one by one, and only marks that are gone say it."
+
+	(self textIn: first) add: (String new: 60 withAll: $x).
+	1 to: 60 do: [ :index |
+			self
+				format: 'color'
+				to: index printString
+				from: index
+				to: index
+				in: first ].
+	self exchange.
+	self remember.
+	1 to: 60 do: [ :index |
+			self
+				format: 'color'
+				to: nil
+				from: index
+				to: index
+				in: second ].
+	self exchange.
+	self assert: self comparison changes size equals: 60.
+	self comparison changes do: [ :each | self assert: (each formatting at: 'color') label equals: 'user b' ]
 ]
 
 { #category : 'tests' }
@@ -899,6 +1036,26 @@ YTextComparisonTest >> testSeveralAttributesInsideFormatting [
 	self assert: (last formatting values collect: [ :each | each label ]) equals: #( 'user a' 'user a' ).
 	self assert: (comparison changesOf: 'user b') size equals: 1.
 	self assert: (comparison changesOf: 'user b') first content equals: 'two'
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testStepsGrowWithText [
+
+	self assertStepsGrowWithTextAfter: [ :count |
+			self
+				format: 'color'
+				to: 'red'
+				from: 1
+				to: 2 * count
+				in: second ].
+	self assertStepsGrowWithTextAfter: [ :count |
+			self
+				format: 'color'
+				to: nil
+				from: 1
+				to: 2 * count
+				in: second ].
+	self assertStepsGrowWithTextAfter: [ :count | self colorLetters: count in: second ]
 ]
 
 { #category : 'tests' }

@@ -45,6 +45,23 @@ YValue class >> checkKey: aString [
 	(self losesKey: aString) ifTrue: [ YValueError signal: 'JavaScript loses what a dictionary has at the key ' , aString ]
 ]
 
+{ #category : 'comparing' }
+YValue class >> flatHashOf: aValue [
+	"Answer the same number for values that `is:flatSameAs:` finds the same. The elements of a container are only counted when they are containers themselves."
+
+	| hashOf |
+	hashOf := [ :each |
+		          (each isCollection and: [ each isString not ])
+			          ifTrue: [ each size ]
+			          ifFalse: [ each hash ] ].
+	(aValue isCollection and: [ aValue isString not ]) ifFalse: [ ^ aValue hash ].
+	aValue isDictionary ifFalse: [
+		^ aValue inject: aValue size into: [ :sum :each | (sum bitXor: (hashOf value: each)) hashMultiply ] ].
+	^ aValue associations
+		  inject: aValue size
+		  into: [ :sum :each | sum bitXor: (each key hash bitXor: (hashOf value: each value)) hashMultiply ]
+]
+
 { #category : 'converting' }
 YValue class >> from: anObject [
 	"Answer the value for anObject."

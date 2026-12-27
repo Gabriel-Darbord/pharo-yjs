@@ -68,6 +68,11 @@ memory, and has to follow each new deletion. So the simple way stays. A
 comparison goes through the text once, and never through the whole document for
 one question.
 
+For a formatting, a comparison also looks at marks in front of the place. It keeps
+only a limited number of them, and the ranges that are open there. So the time
+grows with the length of the text, also when a color holds everywhere. It grows
+faster only when very many ranges lie inside of each other.
+
 To measure again, load the group `Judge`. It takes some minutes to write the text:
 
 ```st

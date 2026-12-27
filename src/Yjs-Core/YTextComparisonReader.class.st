@@ -41,7 +41,7 @@ YTextComparisonReader >> attributionOf: aString [
 	candidates := OrderedCollection new.
 	candidates
 		addAll: (state clients collect: [ :each | self insertionOf: each ]);
-		addAll: (state removedItems collect: [ :each | self deletionOf: each ]).
+		addAll: (state labelsOfRemovers collect: [ :each | YAttribution deletionLabels: each ]).
 	state oldItemInRange ifNotNil: [ :item |
 		(self otherWhoRemoved: item inRangeOf: state mark client) ifNotNil: [ :other | candidates add: other ] ].
 	((formats isMissingAuthorOf: aString) or: [ self isUnproven: candidates in: state ]) ifTrue: [

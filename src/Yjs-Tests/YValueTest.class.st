@@ -37,6 +37,28 @@ YValueTest >> kindOf: aValue [
 ]
 
 { #category : 'tests' }
+YValueTest >> testFlatHash [
+	"Values that are the same for an attribute have the same hash. The order of the keys does not matter."
+
+	| list |
+	list := #( 1 2 ).
+	{
+		(1 -> 1.0).
+		('red' -> 'red' copy).
+		(nil -> nil).
+		(#( 1 'a' ) -> #( 1.0 'a' )).
+		({ list } -> { list }).
+		({
+			 ('href' -> 'a').
+			 ('title' -> list) } asDictionary -> {
+			 ('title' -> list).
+			 ('href' -> 'a') } asDictionary) } do: [ :each |
+			self assert: (YValue is: each key flatSameAs: each value).
+			self assert: (YValue flatHashOf: each key) equals: (YValue flatHashOf: each value) ].
+	self deny: (YValue flatHashOf: { ('href' -> 'a') } asDictionary) equals: (YValue flatHashOf: { ('href' -> 'b') } asDictionary)
+]
+
+{ #category : 'tests' }
 YValueTest >> testJson [
 	"What travels as JSON must survive it."
 
