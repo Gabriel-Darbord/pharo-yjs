@@ -44,7 +44,8 @@ YTextComparisonReader >> attributionOf: aString [
 		addAll: (state removedItems collect: [ :each | self deletionOf: each ]).
 	state oldItemInRange ifNotNil: [ :item |
 		(self otherWhoRemoved: item inRangeOf: state mark client) ifNotNil: [ :other | candidates add: other ] ].
-	(formats isMissingAuthorOf: aString) ifTrue: [ candidates add: (YAttribution deletionLabels: #(  )) ].
+	((formats isMissingAuthorOf: aString) or: [ self isUnproven: candidates in: state ]) ifTrue: [
+		candidates add: (YAttribution deletionLabels: #(  )) ].
 	^ YAttribution anyOf: candidates
 ]
 
@@ -55,14 +56,18 @@ YTextComparisonReader >> comparison [
 	text document
 		transact: [ :transaction |
 				self revisions do: [ :each | each snapshot cutItemsIn: transaction ].
-				formats := YFormattingReader of: text from: before snapshot to: after snapshot.
+				formats := YFormattingReader
+					           of: text
+					           from: before snapshot
+					           to: after snapshot
+					           authors: self.
 				text itemsDo: [ :each | self readItem: each ].
 				self noteLimits ]
 		origin: 'cleanup'.
 	^ YTextComparison spans: self joinedSpans limitsBefore: before limits limitsAfter: after limits
 ]
 
-{ #category : 'private' }
+{ #category : 'accessing' }
 YTextComparisonReader >> deletionOf: anItem [
 
 	^ YAttribution deletionLabels: (people ifNil: [ #(  ) ] ifNotNil: [ people labelsOfDeleted: anItem id ])
@@ -90,12 +95,21 @@ YTextComparisonReader >> initialize [
 	attributions := Dictionary new
 ]
 
-{ #category : 'private' }
+{ #category : 'accessing' }
 YTextComparisonReader >> insertionOf: aClient [
 
 	^ attributions
 		  at: aClient
 		  ifAbsentPut: [ YAttribution client: aClient labels: (people ifNil: [ #(  ) ] ifNotNil: [ people labelsOfClient: aClient ]) ]
+]
+
+{ #category : 'private' }
+YTextComparisonReader >> isUnproven: aCollection in: aFormattingState [
+	"People who work offline can leave a value that none of them chose. Answer whether none of the candidates surely chose this one."
+
+	aFormattingState isCertain ifTrue: [ ^ false ].
+	^ aCollection noneSatisfy: [ :each |
+		  each isUnknown or: [ each labels anySatisfy: [ :label | (YFormattingProof that: label chose: aFormattingState) isGiven ] ] ]
 ]
 
 { #category : 'private' }

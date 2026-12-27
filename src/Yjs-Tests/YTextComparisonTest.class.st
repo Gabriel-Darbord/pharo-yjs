@@ -276,6 +276,58 @@ YTextComparisonTest >> testFormatting [
 ]
 
 { #category : 'tests' }
+YTextComparisonTest >> testFormattingAfterSeveralValues [
+	"Everybody is online. The first user clears the color, and the second user never does. The marks do not tell that any more, so nobody may be named alone for it."
+
+	| cleared |
+	self beginWith: 'abcde'.
+	self
+		format: 'color'
+		to: 'blue'
+		from: 2
+		to: 4
+		in: second.
+	self
+		format: 'color'
+		to: 'red'
+		from: 1
+		to: 3
+		in: second.
+	self exchange.
+	self remember.
+	self
+		format: 'color'
+		to: 'blue'
+		from: 1
+		to: 1
+		in: second.
+	self
+		format: 'color'
+		to: 'blue'
+		from: 1
+		to: 5
+		in: second.
+	self exchange.
+	self
+		format: 'color'
+		to: nil
+		from: 1
+		to: 5
+		in: first.
+	self exchange.
+	self
+		format: 'color'
+		to: 'blue'
+		from: 3
+		to: 5
+		in: second.
+	self exchange.
+	cleared := self comparison changes reject: [ :each | each attributesAfter includesKey: 'color' ].
+	self assert: (cleared collect: [ :each | each content ]) equals: #( 'a' 'b' ).
+	cleared do: [ :each | self assert: (each formatting at: 'color') status equals: #ambiguous ]
+]
+
+{ #category : 'tests' }
 YTextComparisonTest >> testFormattingInHistory [
 	"The same from the updates that a history kept."
 
@@ -353,6 +405,114 @@ YTextComparisonTest >> testFormattingTakenAway [
 		in: second.
 	self exchange.
 	self assert: self comparison reports: #( 'formatted at 1, written by user a: ''one'', bold from true to nil by user b' )
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingTakenAwayByBoth [
+	"Each user makes one word plain again. The marks of one word say nothing about the other one."
+
+	(self textIn: first) add: 'one two three'.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 3
+		in: first.
+	self
+		format: 'bold'
+		to: true
+		from: 5
+		to: 7
+		in: first.
+	self exchange.
+	self remember.
+	self
+		format: 'bold'
+		to: nil
+		from: 1
+		to: 3
+		in: first.
+	self
+		format: 'bold'
+		to: nil
+		from: 5
+		to: 7
+		in: second.
+	self exchange.
+	self assert: self comparison reports: #( 'formatted at 1, written by user a: ''one'', bold from true to nil by user a'
+		   'formatted at 5, written by user a: ''two'', bold from true to nil by user b' )
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingThatCrossesOffline [
+	"The end of the first user's range also ends the one of the second user, who only ever wanted bold text. Nobody chose that the last word is not bold any more."
+
+	| comparison |
+	(self textIn: first) add: 'one two three four'.
+	self
+		format: 'bold'
+		to: true
+		from: 1
+		to: 4
+		in: first.
+	self
+		format: 'bold'
+		to: true
+		from: 15
+		to: 18
+		in: first.
+	self exchange.
+	self remember.
+	self
+		format: 'bold'
+		to: true
+		from: 5
+		to: 18
+		in: second.
+	self
+		format: 'bold'
+		to: nil
+		from: 1
+		to: 8
+		in: first.
+	self exchange.
+	comparison := self comparison.
+	self assert: comparison reports: #( 'formatted at 1, written by user a: ''one '', bold from true to nil by user a'
+		   'formatted at 15, written by user a: ''four'', bold from true to nil by user b or somebody unknown' ).
+	self assertEmpty: (comparison changesOf: 'user b')
+]
+
+{ #category : 'tests' }
+YTextComparisonTest >> testFormattingThatTouchesOffline [
+	"The first user wants the last word blue, and the end of the second user's range hides that."
+
+	| comparison |
+	(self textIn: first) add: 'one two three'.
+	self
+		format: 'color'
+		to: 'red'
+		from: 9
+		to: 13
+		in: first.
+	self exchange.
+	self remember.
+	self
+		format: 'color'
+		to: 'red'
+		from: 5
+		to: 7
+		in: second.
+	self
+		format: 'color'
+		to: 'blue'
+		from: 8
+		to: 13
+		in: first.
+	self exchange.
+	comparison := self comparison.
+	self assert: comparison reports: #( 'formatted at 5, written by user a: ''two'', color from nil to ''red'' by user b'
+		   'formatted at 9, written by user a: ''three'', color from ''red'' to nil by user a or somebody unknown' ).
+	self assertEmpty: (comparison changesOf: 'user a')
 ]
 
 { #category : 'tests' }

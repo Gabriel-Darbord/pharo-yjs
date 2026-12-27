@@ -138,9 +138,9 @@ changes the formatting too.
 
 | `status` | Meaning for formatting |
 | --- | --- |
-| `#known` | everybody who can have done it has the same label |
+| `#known` | everybody who can have done it has the same label, and the marks show that this label chose the value |
 | `#unknown` | nobody who can have done it has a label |
-| `#ambiguous` | several can have done it, or did the same. One of them can be somebody without a label. |
+| `#ambiguous` | several can have done it, or did the same. One of them can be somebody unknown. |
 
 `candidates` has a `YAttribution` for each of them. `client` is nil when there
 are several, also when they share one label.
@@ -152,9 +152,20 @@ Some things are not in the document, and a comparison cannot tell them:
 - **A part with another value.** Somebody makes a sentence red, and somebody else
   makes a word in it blue. When the blue is removed later, the word is red, and
   who made the sentence red is named.
-- **Two ranges that cross.** When both were set offline, a value can end earlier
-  than anybody wanted. Then somebody unknown is one of the candidates.
+- **A value that nobody chose.** Two people format offline, and their ranges cross
+  or touch. The end of one range can then end the other one too. For example, a
+  word is red. One person makes it blue, and another one makes the word before it
+  red. Together, the word can have no color. The person with the blue is a
+  candidate, because their change took the red away, but they did not choose this.
+  So somebody unknown is a candidate too, and the status is `#ambiguous`.
+- **Several values, one over the other.** The marks do not always show who chose a
+  value, also when everybody is online. Then somebody unknown is a candidate, even
+  when the other candidate did it.
 - **Marks that a receiver removed.** See [below](#more-to-know).
+
+In rare cases a comparison says `#known` for a value that nobody chose. The marks
+do not tell whether somebody knew an older mark when they removed a newer one, or
+that the end of their range was left out because of a mark that is gone now.
 
 ## What a label proves
 

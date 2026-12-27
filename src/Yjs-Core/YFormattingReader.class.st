@@ -3,7 +3,7 @@ I read the marks of a text for a YTextComparisonReader, and tell for each attrib
 
 Before that I look at all marks once, to find those that Yjs wrote as a pair. Who formats a range writes two marks, one at its start and one behind it that sets the earlier value again. The second one must not count as a change, although it can be the newest mark that holds for the text behind the range. No mark says which of the two it is. I take marks for a pair when one client wrote them in one go and the values fit. When there are several ways to make pairs, I take only those that all of them have, and the other marks stay without a partner.
 
-There may be somebody whom I do not know: see isMissingAuthorOf:. A document that collects can have thrown away marks, and two ranges that were set without a network can cross.
+There may be somebody whom I do not know: see isMissingAuthorOf:. A document that collects can have thrown away marks, and two ranges that were set without a network can cross. `authors` is the YTextComparisonReader that asks me. My states ask it who wrote and who removed a mark.
 "
 Class {
 	#name : 'YFormattingReader',
@@ -14,7 +14,8 @@ Class {
 		'marks',
 		'isMissingMarks',
 		'isMissingMarksHere',
-		'states'
+		'states',
+		'authors'
 	],
 	#category : 'Yjs-Core-History',
 	#package : 'Yjs-Core',
@@ -22,9 +23,13 @@ Class {
 }
 
 { #category : 'instance creation' }
-YFormattingReader class >> of: aText from: aSnapshot to: anotherSnapshot [
+YFormattingReader class >> of: aText from: aSnapshot to: anotherSnapshot authors: aComparisonReader [
 
-	^ self new setText: aText before: aSnapshot after: anotherSnapshot
+	^ self new
+		  setText: aText
+		  before: aSnapshot
+		  after: anotherSnapshot
+		  authors: aComparisonReader
 ]
 
 { #category : 'pairing' }
@@ -138,12 +143,13 @@ YFormattingReader >> readCollected: anItem [
 	states do: [ :each | each isMissingMarks: true ]
 ]
 
-{ #category : 'private' }
-YFormattingReader >> setText: aText before: aSnapshot after: anotherSnapshot [
+{ #category : 'initialization' }
+YFormattingReader >> setText: aText before: aSnapshot after: anotherSnapshot authors: aComparisonReader [
 
 	| found |
 	before := aSnapshot.
 	after := anotherSnapshot.
+	authors := aComparisonReader.
 	found := OrderedCollection new.
 	aText itemsDo: [ :each |
 			(each content isFormat and: [ after knows: each ]) ifTrue: [
@@ -155,5 +161,5 @@ YFormattingReader >> setText: aText before: aSnapshot after: anotherSnapshot [
 YFormattingReader >> stateOf: aString [
 	"Answer what I know at this place about the attribute."
 
-	^ states at: aString ifAbsentPut: [ YFormattingState before: before after: after ]
+	^ states at: aString ifAbsentPut: [ YFormattingState before: before after: after authors: authors ]
 ]

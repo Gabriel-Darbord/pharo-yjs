@@ -9,6 +9,8 @@ There are two ways to change an attribute, and I follow both:
 When a pair begins before this place, ends behind it, and changes the value, its client is who did it: see `isCertain`. `isRedundant` says that the value held already before the mark, as when two people set the same.
 
 There can also be somebody whom no mark names. `isMissingMarks` says that something beside my mark was collected, which can have been another mark. `isCrossed` says that two ranges crossed that were set without a network. Then a value can end earlier than anybody wanted.
+
+`passed` has the marks in front of this place, from the last one where the attribute had no value in both revisions. A YFormattingProof reads them to find out whether somebody surely chose the value. `authors` is the YTextComparisonReader, which knows who wrote and who removed a mark.
 "
 Class {
 	#name : 'YFormattingState',
@@ -23,7 +25,9 @@ Class {
 		'isRedundant',
 		'old',
 		'isMissingMarks',
-		'silentRemovals'
+		'silentRemovals',
+		'passed',
+		'authors'
 	],
 	#category : 'Yjs-Core-History',
 	#package : 'Yjs-Core',
@@ -31,9 +35,10 @@ Class {
 }
 
 { #category : 'instance creation' }
-YFormattingState class >> before: aSnapshot after: anotherSnapshot [
+YFormattingState class >> before: aSnapshot after: anotherSnapshot authors: aComparisonReader [
+	"aComparisonReader knows who wrote and who removed an item."
 
-	^ self new setBefore: aSnapshot after: anotherSnapshot
+	^ self new setBefore: aSnapshot after: anotherSnapshot authors: aComparisonReader
 ]
 
 { #category : 'accessing' }
@@ -65,13 +70,44 @@ YFormattingState >> holds: aMark [
 	^ mark ifNil: [ aMark says: nil ] ifNotNil: [ mark saysSameAs: aMark ]
 ]
 
+{ #category : 'testing' }
+YFormattingState >> holdsNothing [
+	"Answer whether the attribute has no value here in the newer revision."
+
+	^ mark isNil or: [ mark says: nil ]
+]
+
 { #category : 'initialization' }
 YFormattingState >> initialize [
 
 	super initialize.
 	self forgetRemovals.
 	setters := OrderedCollection new.
+	passed := OrderedCollection new.
 	isMissingMarks := false
+]
+
+{ #category : 'testing' }
+YFormattingState >> is: aMark endedBefore: anotherMark [
+	"When somebody removed only the end of a range, the range went on behind it."
+
+	aMark closer ifNil: [ ^ true ].
+	aMark closer place < anotherMark place ifFalse: [ ^ false ].
+	(self isPresent: aMark closer) ifTrue: [ ^ true ].
+	^ (self isPresent: aMark) not and: [ (self labelsOfRemoverOf: aMark) = (self labelsOfRemoverOf: aMark closer) ]
+]
+
+{ #category : 'testing' }
+YFormattingState >> isBesideRemovedText: aMark [
+	"Who removes text also removes marks that have no text any more. That says nothing about formatting."
+
+	^ {
+		  [ :each | each left ].
+		  [ :each | each right ] } anySatisfy: [ :next |
+			  | item |
+			  item := next value: aMark item.
+			  [ item isNil or: [ item isCountable or: [ item content isCollected ] ] ] whileFalse: [ item := next value: item ].
+			  item isNotNil and: [ (after includes: item) not ] ]
 ]
 
 { #category : 'testing' }
@@ -90,6 +126,13 @@ YFormattingState >> isCrossed [
 ]
 
 { #category : 'testing' }
+YFormattingState >> isInRangeOf: aMark [
+	"Answer whether aMark begins a range that ends behind this place."
+
+	^ aMark closer isNotNil and: [ (passed includes: aMark closer) not ]
+]
+
+{ #category : 'testing' }
 YFormattingState >> isMissingMarks [
 
 	^ isMissingMarks
@@ -102,6 +145,12 @@ YFormattingState >> isMissingMarks: aBoolean [
 ]
 
 { #category : 'testing' }
+YFormattingState >> isNew: aMark [
+
+	^ (before knows: aMark item) not
+]
+
+{ #category : 'testing' }
 YFormattingState >> isOldRemoved [
 
 	(old isNil or: [ after includes: old item ]) ifTrue: [ ^ false ].
@@ -109,11 +158,30 @@ YFormattingState >> isOldRemoved [
 ]
 
 { #category : 'testing' }
+YFormattingState >> isPresent: aMark [
+
+	^ after includes: aMark item
+]
+
+{ #category : 'testing' }
 YFormattingState >> isSetInFrontOf: aMark [
 	"The end of a range sets a value that a mark in front of it said. Answer whether there is one. When an undo brings back only a part of the marks, there is none, and then the end says it by itself."
 
 	(aMark says: nil) ifTrue: [ ^ true ].
-	^ (old isNotNil and: [ old saysSameAs: aMark ]) or: [ setters anySatisfy: [ :each | each saysSameAs: aMark ] ]
+	^ (old isNotNil and: [ old saysSameAs: aMark ]) or: [
+		  passed anySatisfy: [ :each | each ~~ aMark and: [ each saysSameAs: aMark ] ] ]
+]
+
+{ #category : 'testing' }
+YFormattingState >> isVisible: aMark [
+	"Answer whether some text of the newer revision stands between aMark and the next mark of the attribute."
+
+	| item |
+	item := aMark item right.
+	[ item isNil or: [ item isCountable and: [ after includes: item ] ] ] whileFalse: [
+			(item content isFormat and: [ item content key = aMark key and: [ after includes: item ] ]) ifTrue: [ ^ false ].
+			item := item right ].
+	^ true
 ]
 
 { #category : 'testing' }
@@ -121,6 +189,18 @@ YFormattingState >> isWrittenIntoRange: aMark [
 	"Who set a range removed the marks in it. But one that the same client wrote after the range was still there."
 
 	^ aMark client = mark client and: [ aMark clock > mark clock ]
+]
+
+{ #category : 'accessing' }
+YFormattingState >> labelsOfRemoverOf: aMark [
+
+	^ (authors deletionOf: aMark item) labels
+]
+
+{ #category : 'accessing' }
+YFormattingState >> labelsOfWriterOf: aMark [
+
+	^ (authors insertionOf: aMark client) labels
 ]
 
 { #category : 'private' }
@@ -149,11 +229,29 @@ YFormattingState >> oldItemInRange [
 ]
 
 { #category : 'reading' }
+YFormattingState >> pass: aMark [
+	"Where the attribute has no value in both revisions, and every range has ended, the marks in front say nothing about the text behind. Without this a text with many ranges would be read again for each of them."
+
+	(self holdsNothing and: [
+		 (old isNil or: [ old says: nil ]) and: [ passed allSatisfy: [ :each | self is: each endedBefore: aMark ] ] ]) ifTrue: [
+		passed := OrderedCollection new ].
+	((self isNew: aMark) or: [ before includes: aMark item ]) ifTrue: [ passed add: aMark ]
+]
+
+{ #category : 'accessing' }
+YFormattingState >> passed [
+	"Answer the marks in front of this place that can say something about it. Those that were gone already in the older revision are not among them."
+
+	^ passed
+]
+
+{ #category : 'reading' }
 YFormattingState >> read: aMark [
 
 	| isOld isPresent |
 	isOld := before knows: aMark item.
 	isPresent := after includes: aMark item.
+	self pass: aMark.
 	(before includes: aMark item) ifTrue: [
 			old := aMark.
 			isPresent ifTrue: [ self forgetRemovals ] ].
@@ -198,8 +296,19 @@ YFormattingState >> removedItems [
 ]
 
 { #category : 'initialization' }
-YFormattingState >> setBefore: aSnapshot after: anotherSnapshot [
+YFormattingState >> setBefore: aSnapshot after: anotherSnapshot authors: aComparisonReader [
 
 	before := aSnapshot.
-	after := anotherSnapshot
+	after := anotherSnapshot.
+	authors := aComparisonReader
+]
+
+{ #category : 'testing' }
+YFormattingState >> wasOfUse: aMark [
+	"Answer whether the text would be different with aMark. It would not when what holds in front of it says the same, or when another mark stands right behind it."
+
+	passed reverseDo: [ :each |
+		(each place < aMark place and: [ self isPresent: each ]) ifTrue: [
+			^ (each saysSameAs: aMark) not and: [ self isVisible: aMark ] ] ].
+	^ self isVisible: aMark
 ]
