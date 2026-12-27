@@ -21,6 +21,15 @@ YHistoryEntry class >> time: aDateAndTime origin: anObject update: aByteArray [
 	^ self new setTime: aDateAndTime origin: anObject update: aByteArray
 ]
 
+{ #category : 'testing' }
+YHistoryEntry >> added: aSpan [
+	"Answer whether some of the elements of a YTextSpan came with this change."
+
+	^ (YUpdate fromBytes: update) structs anySatisfy: [ :each |
+		  each isSkip not and: [
+			  each client = aSpan id client and: [ each clock < aSpan endClock and: [ aSpan id clock < each endClock ] ] ] ]
+]
+
 { #category : 'accessing' }
 YHistoryEntry >> clients [
 	"Answer the numbers of the clients who wrote something in this change. Who only deleted is not known."
@@ -33,6 +42,18 @@ YHistoryEntry >> origin [
 	"Answer what the code that made the change told about where it comes from."
 
 	^ origin
+]
+
+{ #category : 'testing' }
+YHistoryEntry >> removed: aSpan [
+	"Answer whether some of the elements of a YTextSpan went with this change."
+
+	(YUpdate fromBytes: update) deletions compact
+		rangesOf: aSpan id client
+		from: aSpan id clock
+		to: aSpan endClock
+		do: [ :range | ^ true ].
+	^ false
 ]
 
 { #category : 'initialization' }
