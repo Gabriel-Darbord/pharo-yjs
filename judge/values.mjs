@@ -56,7 +56,7 @@ export const encode = value => {
   return { $: 'object', v: encodeEntries(Object.entries(value)) }
 }
 
-const encodeEntries = entries => sorted(entries).map(([key, each]) => [key, encode(each)])
+export const encodeEntries = entries => sorted(entries).map(([key, each]) => [key, encode(each)])
 
 export const encodeDelta = delta => delta.map(({ insert, retain, delete: length, attributes }) => {
   const operation = insert !== undefined ? ['insert', encode(insert)] : retain !== undefined ? ['retain', retain] : ['delete', length]

@@ -35,9 +35,21 @@ YJudgeTwinCopy >> here [
 	^ here
 ]
 
+{ #category : 'testing' }
+YJudgeTwinCopy >> isTwin [
+
+	^ true
+]
+
 { #category : 'initialization' }
 YJudgeTwinCopy >> setHere: aCopy there: anotherCopy [
 
 	here := aCopy.
 	there := anotherCopy
+]
+
+{ #category : 'accessing' }
+YJudgeTwinCopy >> there [
+
+	^ there
 ]

@@ -4,6 +4,7 @@
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 import WebSocket from 'ws'
+import { Authors } from './authors-copy.mjs'
 import { decode, encode, encodeDelta } from './values.mjs'
 
 const base64 = bytes => Buffer.from(bytes).toString('base64')
@@ -61,6 +62,7 @@ export class Copy {
     this.updates = []
     this.events = []
     this.snapshots = []
+    this.authors = new Authors(this)
     this.manager = new Y.UndoManager(this.roots, { captureTimeout: 1e12 })
     this.doc.on('update', update => this.updates.push([base64(update)]))
     this.doc.on('updateV2', update => this.updates[this.updates.length - 1].push(base64(update)))
@@ -75,12 +77,22 @@ export class Copy {
     ])])
   }
 
+  /** Follow a message of the judge. */
+  do (message, argument) { return this.authors.holding(() => this[message](argument)) }
+
   /** Do something, and tell which updates and events came of it. */
   noting (action) {
     this.updates = []
     this.events = []
     action()
     return { updates: this.updates, events: this.events }
+  }
+
+  /** Do something that writes in several transactions in Yjs, and in fewer ones in Pharo: tell all of it as one update. */
+  together (action) {
+    const before = Y.encodeStateVector(this.doc)
+    const result = this.noting(action)
+    return { ...result, updates: result.updates.length === 0 ? [] : [this.difference({ vector: base64(before) })] }
   }
 
   change ({ operations, origin }) {
@@ -100,6 +112,21 @@ export class Copy {
 
   snapshot () {
     this.snapshots.push(Y.snapshot(this.doc))
+    return this.noting(() => {})
+  }
+
+  /** What is known about authors. See Authors for each of these. */
+  attach () { return this.noting(() => this.authors.attach()) }
+  map (mapping) { return this.together(() => this.authors.map(mapping)) }
+  settle () { return this.together(() => this.authors.settle()) }
+  told (question) { return this.authors.told(question) }
+  deltas () { return this.authors.deltas() }
+  isComplete (revisions) { return this.authors.isComplete(revisions) }
+  check (comparison) { return this.authors.check(comparison) }
+
+  snapshotBytes () { return this.snapshots.map(each => base64(Y.encodeSnapshot(each))) }
+  setSnapshots ({ snapshots }) {
+    this.snapshots = snapshots.map(each => Y.decodeSnapshot(bytes(each)))
     return this.noting(() => {})
   }
 

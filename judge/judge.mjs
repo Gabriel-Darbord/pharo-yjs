@@ -33,7 +33,8 @@ const base64 = array => Buffer.from(array).toString('base64')
 
 const commands = {
   reset: (session, { copies }) => { session.copies.forEach(each => each.leave()); session.copies = copies.map(each => new Copy(each)); return true },
-  copy: (session, { index, message, with: argument }) => session.copies[index][message](argument),
+  add: (session, { copy }) => session.copies.push(new Copy(copy)),
+  copy: (session, { index, message, with: argument }) => session.copies[index].do(message, argument),
   merge: (_session, { updates, version }) => base64((version === 1 ? Y.mergeUpdates : Y.mergeUpdatesV2)(updates.map(bytes))),
   since: (_session, { update, vector, version }) => base64((version === 1 ? Y.diffUpdate : Y.diffUpdateV2)(bytes(update), bytes(vector))),
   vectorOf: (_session, { update, version }) => base64((version === 1 ? Y.encodeStateVectorFromUpdate : Y.encodeStateVectorFromUpdateV2)(bytes(update))),

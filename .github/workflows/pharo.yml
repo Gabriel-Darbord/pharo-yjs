@@ -46,11 +46,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           YJS_REPOSITORY: ${{ github.workspace }}
           YJS_JUDGE_PORT: 45017
-          YJS_JUDGE_PROGRAMS: 1000
+          YJS_JUDGE_PROGRAMS: 2100
           YJS_JUDGE_SECONDS: 20
           YJS_TRACES: ${{ github.workspace }}/judge/traces
           YJS_TRACES_NAMES: sveltecomponent json-crdt-blog-post friendsforever clownschool
-        timeout-minutes: 20
+        timeout-minutes: 30
       - name: Show what the judge said
         if: failure()
         run: cat judge/judge.log

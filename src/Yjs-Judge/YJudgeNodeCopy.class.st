@@ -30,6 +30,12 @@ YJudgeNodeCopy >> do: aString with: aDictionary [
 			  ('with' -> aDictionary) } asDictionary
 ]
 
+{ #category : 'testing' }
+YJudgeNodeCopy >> isTwin [
+
+	^ false
+]
+
 { #category : 'initialization' }
 YJudgeNodeCopy >> setJudge: aJudge index: anInteger [
 

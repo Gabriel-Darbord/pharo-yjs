@@ -37,19 +37,11 @@ YJudgeProgram class >> run: anInteger on: aJudge [
 
 { #category : 'running' }
 YJudgeProgram class >> runFrom: first to: last on: aJudge [
-	"Run many programs. Answer the seeds of those that made a difference between Pharo and Yjs, with what was different. A program whose copies stay different in Yjs too is none of them, see docs/convergence.md."
+	"Run many programs. Answer the seeds of those that made a difference between Pharo and Yjs, with what was different."
 
 	| differences |
 	differences := OrderedCollection new.
-	first to: last do: [ :seed |
-			| program |
-			program := self seed: seed on: aJudge.
-			[
-				[ program run ]
-					on: YJudgeDivergence
-					do: [ :divergence | program isApartInYjs ifFalse: [ divergence pass ] ] ]
-				on: Error
-				do: [ :error | differences add: seed -> error description ] ].
+	first to: last do: [ :seed | (self seed: seed on: aJudge) difference ifNotNil: [ :text | differences add: seed -> text ] ].
 	^ differences
 ]
 
@@ -71,6 +63,13 @@ YJudgeProgram >> ask: aString of: index [
 YJudgeProgram >> base64: aByteArray [
 
 	^ aByteArray base64Encoded reject: [ :each | each isSeparator ]
+]
+
+{ #category : 'running' }
+YJudgeProgram >> chanceOfCollection [
+	"Answer of how many copies in a hundred collect what was deleted."
+
+	^ 60
 ]
 
 { #category : 'running' }
@@ -103,10 +102,16 @@ YJudgeProgram >> copies [
 ]
 
 { #category : 'running' }
+YJudgeProgram >> copyClass [
+
+	^ YJudgeCopy
+]
+
+{ #category : 'running' }
 YJudgeProgram >> copyOf: kind at: index client: anInteger [
 
 	| here there |
-	here := YJudgeCopy client: anInteger gc: (collecting at: index).
+	here := self copyClass client: anInteger gc: (collecting at: index).
 	there := YJudgeNodeCopy on: judge index: index - 1.
 	hasOnlyTwins ifTrue: [ ^ YJudgeTwinCopy here: here there: there ].
 	kind = #pharo ifTrue: [ ^ here ].
@@ -125,6 +130,23 @@ YJudgeProgram >> deliverTo: index [
 	taken := (1 to: 1 + (random below: (queue size min: 6))) collect: [ :each | (self takeFrom: queue) at: version ].
 	(random chance: 50) ifTrue: [ taken := { (self merge: taken version: version) } ].
 	taken do: [ :each | self give: each version: version to: index ]
+]
+
+{ #category : 'running' }
+YJudgeProgram >> difference [
+	"Run, and answer what was different between Pharo and Yjs, or nil. Copies that stay different in Yjs too are no difference, see docs/convergence.md."
+
+	^ [
+		  [
+			  self run.
+			  nil ]
+			  on: YJudgeDivergence
+			  do: [ :divergence |
+					  self isApartInYjs
+						  ifTrue: [ nil ]
+						  ifFalse: [ divergence pass ] ] ]
+		  on: Error
+		  do: [ :error | error description ]
 ]
 
 { #category : 'running' }
@@ -281,9 +303,8 @@ YJudgeProgram >> makeCopies [
 	"The first copy is in both, so that every program compares bytes. The others are of any kind."
 
 	| kinds clients |
-	kinds := (1 to: 1 + (random below: 3)) collect: [ :each | random oneOf: #( twin pharo node ) ].
-	kinds := #( twin ) , kinds.
-	collecting := kinds collect: [ :each | random chance: 60 ].
+	kinds := #( twin ) , ((1 to: self numberOfOthers) collect: [ :each | random oneOf: #( twin pharo node ) ]).
+	collecting := kinds collect: [ :each | random chance: self chanceOfCollection ].
 	clients := OrderedCollection new.
 	[ clients size < kinds size ] whileTrue: [
 			| client |
@@ -338,6 +359,12 @@ YJudgeProgram >> node: depth [
 							   self string } } ]
 				   ifFalse: [ #(  ) ]);
 		  yourself
+]
+
+{ #category : 'running' }
+YJudgeProgram >> numberOfOthers [
+
+	^ 1 + (random below: 3)
 ]
 
 { #category : 'running' }

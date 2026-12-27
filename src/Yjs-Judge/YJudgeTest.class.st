@@ -81,6 +81,25 @@ YJudgeTest >> tearDown [
 ]
 
 { #category : 'tests' }
+YJudgeTest >> testAuthorsPrograms [
+	"Yjs itself fails in a few programs, see judge/authors.mjs. The others must have something to compare."
+
+	| seeds differences failed compared |
+	seeds := self seeds.
+	differences := OrderedCollection new.
+	failed := compared := 0.
+	seeds do: [ :seed |
+			| program |
+			program := YJudgeAuthorsProgram seed: seed on: judge.
+			program difference ifNotNil: [ :text | differences add: seed -> text ].
+			program hasFailedInYjs ifTrue: [ failed := failed + 1 ].
+			compared := compared + program numberOfComparisons ].
+	self assertEmpty: differences.
+	self assert: failed * 20 <= seeds size.
+	self assert: compared > seeds size
+]
+
+{ #category : 'tests' }
 YJudgeTest >> testChangedTextIsCaught [
 
 	self assert: (self timesCaught: #changedText) > 80
@@ -96,6 +115,26 @@ YJudgeTest >> testCopiesThatStayDifferentInYjs [
 	self assert: program isApartInYjs.
 	self assertEmpty: (YJudgeProgram runFrom: 404568 to: 404568 on: judge).
 	self deny: (YJudgeProgram seed: 1 on: judge) isApartInYjs
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testDeletionBlamedOnTheWriterIsCaught [
+	"Often a text is removed by who wrote it, and then the answer is right."
+
+	self assert: (self timesCaught: #writerBlamed in: YJudgeAuthorsProgram) > 20
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testDeletionRecordedTwiceIsCaught [
+
+	self assert: (self timesCaught: #recordedTwice in: YJudgeAuthorsProgram) > 60
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testDeletionShiftedBehindAnEmojiIsCaught [
+	"It shows only where such a character is, and where the neighbour was removed by somebody else."
+
+	self assert: (self timesCaught: #shiftedRange in: YJudgeAuthorsProgram) > 15
 ]
 
 { #category : 'tests' }
@@ -141,16 +180,19 @@ YJudgeTest >> testSessionThroughTheServerOfYjs [
 
 { #category : 'private' }
 YJudgeTest >> timesCaught: aSymbol [
+
+	^ self timesCaught: aSymbol in: YJudgeProgram
+]
+
+{ #category : 'private' }
+YJudgeTest >> timesCaught: aSymbol in: aProgramClass [
 	"Answer how many of a hundred programs that go wrong in this way end in a difference."
 
 	^ (1 to: 100) count: [ :seed |
-			  [
-				  (YJudgeProgram seed: seed on: judge)
-					  fault: aSymbol;
-					  run.
-				  false ]
-				  on: YJudgeDifference
-				  do: [ true ] ]
+			  | program |
+			  program := aProgramClass seed: seed on: judge.
+			  program fault: aSymbol.
+			  program difference isNotNil ]
 ]
 
 { #category : 'private' }
