@@ -79,7 +79,7 @@ This loads the documents, and what the inspector shows of them. For more, send
 - [How it is checked](docs/checks.md): the tests, the comparison with Yjs, and
   how to run them.
 - [Time and memory](docs/performance.md): beside Yjs in Node, with texts that
-  people really wrote.
+  people really wrote, and what the network costs.
 - [Changelog](CHANGELOG.md)
 
 ## What it does not cover

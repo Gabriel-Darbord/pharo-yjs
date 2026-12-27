@@ -79,6 +79,51 @@ To measure again, load the group `Judge`. It takes some minutes to write the tex
 (YAuthorsMeasure users: 100 edits: 100000) measure
 ```
 
+## The network
+
+The client and the server have WebSockets of their own, on top of those of Zinc.
+[pharo-websocket](https://github.com/Gabriel-Darbord/pharo-websocket) does the
+same work, and can also compress. We tried it in the place of our own, at the
+commit `a2fbc68`, with the messages of `YClient` and `YServer` unchanged.
+Everything runs in one image, and each number is a median:
+
+| | Our own | pharo-websocket |
+| --- | ---: | ---: |
+| a small change reaches ten other clients | 0.34 ms | 0.45 ms |
+| 200 open connections, both ends, nothing said yet | 7.7 MB | 9.0 MB |
+| the same, after 2 000 letters from each side | 9.5 MB | 18.2 MB |
+| open a text of 4 MB in one piece | 2 280 ms | 858 ms |
+| open a list of 4 MB in many pieces | 2 529 ms | 1 106 ms |
+| open 4 MB that cannot be compressed | 2 183 ms | 1 275 ms |
+| load the group `Network`, with nothing in the cache | 3.1 s | 1.7 s |
+
+Measured with Pharo 14 on an Apple M5 Max.
+
+We keep our own, for these reasons:
+
+- Small changes are what the server sends most, and they take a third longer.
+  pharo-websocket sets more timers for each message.
+- A connection needs more memory. Without compression the 200 connections need
+  11.5 MB after the 2 000 letters, which is still more.
+- A large document opens faster for one reason only. When the network is full,
+  `YSocket` waits 20 ms before it tries again, and pharo-websocket waits 5 ms.
+  With 2 ms in `YSocket`, the three documents open in 464, 579 and 408 ms. So
+  the other library is not needed for that.
+- Little code goes away: about 200 lines of methods here, and the package of Zinc
+  with 1 000. pharo-websocket brings 4 900.
+
+Loading is faster with pharo-websocket, because Metacello brings the whole
+repository of Zinc for that one package. This happens once for each image, and
+does not outweigh the rest.
+
+To measure our own again, load the group `Judge`. The first line makes room for
+200 connections in the virtual machine:
+
+```st
+Smalltalk vm maxExternalSemaphoresSilently: 8192.
+YNetworkMeasure new measure
+```
+
 ## What costs time
 
 - **Many small transactions.** Each one tells its observers and makes an update.
