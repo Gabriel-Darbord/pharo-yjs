@@ -23,7 +23,8 @@ Class {
 		'ids',
 		'deletions',
 		'deleted',
-		'isCompact'
+		'isCompact',
+		'isGone'
 	],
 	#category : 'Yjs-Core-History',
 	#package : 'Yjs-Core',
@@ -64,6 +65,12 @@ YUserRecord >> addClient: anInteger [
 YUserRecord >> addDeletions: aDeleteSet [
 
 	deletions add: aDeleteSet asBytes
+]
+
+{ #category : 'initialization' }
+YUserRecord >> beGone [
+
+	isGone := true
 ]
 
 { #category : 'accessing' }
@@ -113,7 +120,15 @@ YUserRecord >> initialize [
 
 	super initialize.
 	deleted := YDeleteSet new.
-	isCompact := true
+	isCompact := true.
+	isGone := false
+]
+
+{ #category : 'testing' }
+YUserRecord >> isGone [
+	"Answer whether the document has nothing under my label any more. It can come back: when somebody replaced me, my deletion can arrive before the new record does."
+
+	^ isGone
 ]
 
 { #category : 'accessing' }

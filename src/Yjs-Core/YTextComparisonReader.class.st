@@ -83,15 +83,6 @@ YTextComparisonReader >> insertionOf: aClient [
 ]
 
 { #category : 'private' }
-YTextComparisonReader >> insertionOfClient: anInteger [
-
-	^ attributions
-		  at: anInteger
-		  ifAbsentPut: [
-		  YAttribution client: anInteger labels: (people ifNil: [ #(  ) ] ifNotNil: [ people labelsOfClient: anInteger ]) ]
-]
-
-{ #category : 'private' }
 YTextComparisonReader >> joinedSpans [
 
 	| joined run |

@@ -275,6 +275,21 @@ YPermanentUserDataTest >> testLabelTakenAway [
 ]
 
 { #category : 'tests' }
+YPermanentUserDataTest >> testLabelThatComesBack [
+	"What was deleted in between is recorded then."
+
+	| clock |
+	clock := self clockOf: 1.
+	(self textOf: 1) add: 'abc'.
+	(documents first getMap: 'users') removeKey: 'user a'.
+	(self textOf: 1) removeAt: 1.
+	self assertEmpty: people first labels.
+	people first mapTo: 'user a'.
+	self assert: (people first labelOfDeleted: (YId client: 1 clock: clock)) equals: 'user a'.
+	self assert: ((self recordOf: 'user a' in: documents first) at: 'ds') size equals: 1
+]
+
+{ #category : 'tests' }
 YPermanentUserDataTest >> testNewClientNumber [
 	"A copy of the image that was saved gets a number of its own, and keeps the label."
 
@@ -442,6 +457,49 @@ YPermanentUserDataTest >> testReceivedDeletionIsNotRecorded [
 				 length: 3)
 		equals: #( nil 'user a' nil ).
 	self assertEmpty: ((self recordOf: 'user b' in: documents last) at: 'ds')
+]
+
+{ #category : 'tests' }
+YPermanentUserDataTest >> testRecordThatIsGoneForAWhile [
+	"The update that takes a record away can come before the one with the record that replaces it. Yjs fails then."
+
+	| clock updates |
+	self connectWithLabels: #( 'user a' 'user a' ).
+	updates := OrderedCollection new.
+	documents last whenUpdatedDo: [ :event | updates add: event update ].
+	clock := self clockOf: 1.
+	(self textOf: 1) add: 'abc'.
+	self sendFrom: 1 to: 2.
+	documents first applyUpdate: updates first.
+	self assertEmpty: people first labels.
+	self assert: (people first labelOfClient: 1) equals: nil.
+	(self textOf: 1) removeAt: 1.
+	self assert: people first isSettled.
+	self sendFrom: 2 to: 1.
+	self assert: people first labels equals: #( 'user a' ).
+	self assert: (people first labelOfClient: 1) equals: 'user a'.
+	self assert: (people first labelOfDeleted: (YId client: 1 clock: clock)) equals: 'user a'.
+	self exchange.
+	self assert: ((YPermanentUserData on: self lateDocument) labelOfDeleted: (YId client: 1 clock: clock)) equals: 'user a'
+]
+
+{ #category : 'tests' }
+YPermanentUserDataTest >> testRecordThatIsReplacedWhileADeletionWaits [
+	"The deletion goes into the new record. Yjs fails, and it has no label there."
+
+	| clock |
+	self connectWithLabels: #( 'user a' 'user a' ).
+	people first deferWrites.
+	clock := self clockOf: 1.
+	(self textOf: 1)
+		add: 'abc';
+		removeAt: 1.
+	self sendFrom: 2 to: 1.
+	self assert: (people first labelOfDeleted: (YId client: 1 clock: clock)) equals: nil.
+	people first settle.
+	self assert: people first isSettled.
+	self assert: (people first labelOfDeleted: (YId client: 1 clock: clock)) equals: 'user a'.
+	self assertCollection: (people first clientsOf: 'user a') hasSameElements: #( 1 2 )
 ]
 
 { #category : 'tests' }

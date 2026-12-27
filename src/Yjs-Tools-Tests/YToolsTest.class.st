@@ -59,6 +59,83 @@ YToolsTest >> testChildren [
 ]
 
 { #category : 'tests' }
+YToolsTest >> testComparison [
+
+	| history presenter result |
+	history := YHistory exampleOfTwoAuthors.
+	presenter := self pane: #inspectionComparison: of: history.
+	result := presenter result.
+	self assert: presenter names items asArray equals: #( 'text' ).
+	self
+		assert: (result table items
+				 collect: [ :each | result table columns collect: [ :column | column evaluation value: each ] as: Array ]
+				 as: Array)
+		equals: #( #( 'removed' '1' '1' '''Hello ''' 'user a' 'user b' ) #( '' '7' '1' '''world''' 'user a' '' )
+			   #( 'added' '12' '6' '''!''' 'user a' '' ) #( 'added' '12' '7' ''' Bye''' 'user b' '' ) ).
+	self assert: result text text lines size equals: 3.
+	result table selectIndex: 1.
+	self assert: (result text text includesSubstring: 'Removed: the deletion is recorded by user b').
+	presenter older selectIndex: 2.
+	self deny: (result text text includesSubstring: '!').
+	self assert: (result text text includesSubstring: 'Bye')
+]
+
+{ #category : 'tests' }
+YToolsTest >> testComparisonInAnyOrder [
+	"The later revision can be chosen first."
+
+	| history presenter spans |
+	history := YHistory exampleOfTwoAuthors.
+	presenter := self pane: #inspectionComparison: of: history.
+	spans := presenter result table items size.
+	presenter older selectIndex: history size + 1.
+	self assert: presenter result text text equals: ''.
+	presenter newer selectIndex: 1.
+	self assert: presenter result table items size equals: spans
+]
+
+{ #category : 'tests' }
+YToolsTest >> testComparisonOfCollected [
+	"Where the text behind the lost letter stood is not known. Where it stands now is."
+
+	| before comparison presenter |
+	document isCollecting: false.
+	before := YSnapshot of: document.
+	document isCollecting: true.
+	(document getText: 'text') removeAt: 1.
+	comparison := YTextComparison of: (document getText: 'text') since: before people: nil.
+	presenter := self pane: #inspectionSpans: of: comparison.
+	self assert: (presenter table columns second evaluation value: presenter table items last) equals: '?'.
+	self assert: (presenter table columns third evaluation value: presenter table items last) equals: '2'.
+	self assert: (presenter text text includesSubstring: 'thrown away')
+]
+
+{ #category : 'tests' }
+YToolsTest >> testComparisonWithoutLabels [
+	"To look at a history does not begin to keep labels, and writes nothing."
+
+	| history presenter update names |
+	history := YHistory of: document.
+	(document getText: 'text') add: ' world'.
+	update := document asUpdate.
+	names := document roots keys asArray.
+	presenter := self pane: #inspectionComparison: of: history.
+	self assert: (presenter result text text includesSubstring: 'by client ' , document clientId printString , ': '' world''').
+	self assert: document roots keys asArray equals: names.
+	self assert: document asUpdate equals: update
+]
+
+{ #category : 'tests' }
+YToolsTest >> testComparisonWithoutText [
+
+	| history presenter |
+	history := YHistory of: YDocument new.
+	presenter := self pane: #inspectionComparison: of: history.
+	self assertEmpty: presenter names items.
+	self assertEmpty: presenter result table items
+]
+
+{ #category : 'tests' }
 YToolsTest >> testHistory [
 
 	| history presenter |

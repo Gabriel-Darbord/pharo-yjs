@@ -181,6 +181,44 @@ const claims = {
     assert.deepEqual(idsOf(docs[1])['user a'].ds.length, idsOf(docs[0])['user a'].ds.length)
   },
 
+  'a deletion that waits while the record of its label is replaced fails in Yjs, and gets no label': async () => {
+    const { docs, users } = await twoPeople(['user a', 'user a'])
+    const clock = Y.getState(docs[0].store, 1)
+    docs[0].getText().insert(0, 'abc')
+    await settle()
+    const errors = []
+    const note = error => errors.push(error)
+    process.on('uncaughtException', note)
+    // Client 2 has the higher number, so its record replaces that of client 1.
+    docs[0].getText().delete(0, 1)
+    sync(docs[1], docs[0])
+    await settle()
+    process.off('uncaughtException', note)
+    assert.deepEqual(errors.map(each => each.constructor), [TypeError])
+    assert.equal(deleter(users[0], 1, clock), null)
+  },
+
+  'the deletion of a record that arrives before the record that replaced it fails in Yjs': async () => {
+    const { docs, users } = await twoPeople(['user a', 'user a'])
+    const updates = []
+    docs[1].on('update', update => updates.push(update))
+    docs[0].getText().insert(0, 'abc')
+    // Client 2 deletes the record of client 1, because its own one wins. Client 1 does not have that one yet.
+    sync(docs[0], docs[1])
+    const errors = []
+    const note = error => errors.push(error)
+    process.on('uncaughtException', note)
+    assert.throws(() => updates.forEach(each => Y.applyUpdate(docs[0], each)), TypeError)
+    // The callbacks that would write the client IDs and the deletions again find no record either.
+    await settle()
+    process.off('uncaughtException', note)
+    assert.deepEqual(errors.map(each => each.constructor), [TypeError, TypeError])
+    assert.deepEqual(idsOf(docs[0]), {})
+    // The text is right. The user data still tells what it knew.
+    assert.equal(docs[0].getText().toString(), 'abc')
+    assert.equal(inserter(users[0], 1), 'user a')
+  },
+
   'the filter decides which local deletions are recorded': async () => {
     const doc = newDocument(1)
     const users = new Y.PermanentUserData(doc)

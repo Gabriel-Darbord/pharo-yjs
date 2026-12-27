@@ -50,9 +50,9 @@ Class {
 
 { #category : 'instance creation' }
 YPermanentUserData class >> on: aDocument [
-	"Read the labels where Yjs keeps them, in the YMap 'users'."
+	"Read the labels where Yjs keeps them when nothing else is said."
 
-	^ self on: aDocument users: (aDocument getMap: 'users')
+	^ self on: aDocument users: (aDocument getMap: self usersName)
 ]
 
 { #category : 'instance creation' }
@@ -63,10 +63,19 @@ YPermanentUserData class >> on: aDocument users: aMap [
 ]
 
 { #category : 'accessing' }
+YPermanentUserData class >> usersName [
+
+	^ 'users'
+]
+
+{ #category : 'accessing' }
 YPermanentUserData >> clientsOf: aString [
 	"Answer the clients that belong to the label. One of them can have another label too: see labelsOfClient:."
 
-	^ document critical: [ clients keys asArray select: [ :each | (clients at: each) includes: aString ] ]
+	^ document critical: [
+			  (self isThere: aString)
+				  ifTrue: [ clients keys asArray select: [ :each | (clients at: each) includes: aString ] ]
+				  ifFalse: [ #(  ) ] ]
 ]
 
 { #category : 'recording' }
@@ -80,7 +89,10 @@ YPermanentUserData >> deferWrites [
 YPermanentUserData >> deletionsOf: aString [
 	"Answer a YDeleteSet with all that was recorded under the label."
 
-	^ document critical: [ records at: aString ifPresent: [ :record | record deleted copy ] ifAbsent: [ YDeleteSet new ] ]
+	^ document critical: [
+			  (self isThere: aString)
+				  ifTrue: [ (records at: aString) deleted copy ]
+				  ifFalse: [ YDeleteSet new ] ]
 ]
 
 { #category : 'accessing' }
@@ -104,21 +116,20 @@ YPermanentUserData >> followRecordOf: aMapping [
 	"When my record was replaced, write into the new one what I know about the label. There is no other way in Yjs to join the two."
 
 	| record |
-	record := records at: aMapping label ifAbsent: [ ^ self ].
-	record map == aMapping record map ifTrue: [ ^ self ].
+	record := records at: aMapping label.
+	(record isGone or: [ record map == aMapping record map ]) ifTrue: [ ^ self ].
 	aMapping record: record.
 	self write: [
 			clients keysAndValuesDo: [ :client :labels | labels last = aMapping label ifTrue: [ record addClient: client ] ].
-			record addDeletions: (self deletionsOf: aMapping label) ]
+			record addDeletions: (self deletionsOf: aMapping label).
+			aMapping writeMissed ]
 ]
 
 { #category : 'private - reading' }
 YPermanentUserData >> forget: aString [
-	"Somebody took the label out of the document."
+	"The label is not in the document any more. What I know stays for the moment when it comes back, and until then nobody hears of it."
 
-	records removeKey: aString ifAbsent: [ ^ self ].
-	clients do: [ :each | each remove: aString ifAbsent: [ ] ].
-	clients := clients reject: [ :each | each isEmpty ]
+	records at: aString ifPresent: [ :record | record beGone ]
 ]
 
 { #category : 'initialization' }
@@ -145,6 +156,12 @@ YPermanentUserData >> isStopped [
 	^ isStopped
 ]
 
+{ #category : 'private - reading' }
+YPermanentUserData >> isThere: aString [
+
+	^ (records at: aString ifAbsent: [ ^ false ]) isGone not
+]
+
 { #category : 'asking' }
 YPermanentUserData >> labelOfClient: anInteger [
 	"Answer the label that Yjs answers, or nil. When a client has several, it is the one that arrived last."
@@ -163,22 +180,21 @@ YPermanentUserData >> labelOfDeleted: anId [
 YPermanentUserData >> labels [
 	"Answer the labels that the document has, in the order in which they arrived here."
 
-	^ document critical: [ records keys asArray ]
+	^ document critical: [ records keys asArray select: [ :each | self isThere: each ] ]
 ]
 
 { #category : 'asking' }
 YPermanentUserData >> labelsOfClient: anInteger [
 	"Answer all labels of the client. When there are several, somebody made a mistake, or claims to be somebody else."
 
-	^ document critical: [ (clients at: anInteger ifAbsent: [ #(  ) ]) asArray ]
+	^ document critical: [ (clients at: anInteger ifAbsent: [ #(  ) ]) asArray select: [ :each | self isThere: each ] ]
 ]
 
 { #category : 'asking' }
 YPermanentUserData >> labelsOfDeleted: anId [
 	"Answer all labels under which a deletion of the element is recorded. Two people can delete the same thing before they hear of each other. When there is none, the element is there, or nobody recorded who deleted it."
 
-	^ document critical: [
-		  records keys asArray select: [ :each | (records at: each) deleted includesClient: anId client clock: anId clock ] ]
+	^ document critical: [ self labels select: [ :each | (records at: each) deleted includesClient: anId client clock: anId clock ] ]
 ]
 
 { #category : 'asking' }
@@ -190,8 +206,8 @@ YPermanentUserData >> labelsOfDeleted: anId length: anInteger do: aBlock [
 			endClock := anId clock + anInteger.
 			found := OrderedCollection new.
 			clocks := Set with: anId clock with: endClock.
-			records keysAndValuesDo: [ :label :record |
-					record deleted
+			self labels do: [ :label |
+					(records at: label) deleted
 						rangesOf: anId client
 						from: anId clock
 						to: endClock
@@ -254,7 +270,9 @@ YPermanentUserData >> mapping: anInteger to: aString filter: aBlock [
 			  self write: [
 					  | record |
 					  record := self recordAt: aString.
-					  mapping record: record.
+					  mapping
+						  record: record;
+						  writeMissed.
 					  (record clients includes: anInteger) ifFalse: [ record addClient: anInteger ] ].
 			  mappings ifEmpty: [ self watchDocument ].
 			  mappings at: aString put: mapping ]
@@ -308,10 +326,16 @@ YPermanentUserData >> readRecordAt: aString [
 
 { #category : 'private - writing' }
 YPermanentUserData >> record: aTransaction in: aMapping [
-	"When somebody took the label away it stays away."
+	"The record that I write into may be gone. When there is another one already, what follows it waits, and this comes after it: Yjs fails then, and the deletion has no label there."
 
-	(records includesKey: aMapping label) ifFalse: [ ^ self ].
-	(aMapping accepts: aTransaction) ifTrue: [ self write: [ aMapping record addDeletions: aTransaction deleteSet ] ]
+	| record |
+	record := records at: aMapping label.
+	(record isGone not and: [ record map ~~ aMapping record map ]) ifTrue: [
+		^ self later: [ self record: aTransaction in: aMapping ] ].
+	(aMapping accepts: aTransaction) ifFalse: [ ^ self ].
+	record isGone
+		ifTrue: [ aMapping miss: aTransaction deleteSet ]
+		ifFalse: [ self write: [ aMapping record addDeletions: aTransaction deleteSet ] ]
 ]
 
 { #category : 'private - writing' }

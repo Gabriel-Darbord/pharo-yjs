@@ -1,9 +1,10 @@
 "
 I am the part of a YPermanentUserData that writes: under my `label` the deletions of this copy are recorded, when my `filter` agrees.
 
-`record` is the YUserRecord that I write into. `client` is there when I follow the number of the document, which can change. YPermanentUserData makes me.
+`record` is the YUserRecord that I write into. `client` is there when I follow the number of the document, which can change. `missed` holds what was deleted while the document had no record for my label. It is written when there is one again. YPermanentUserData makes me.
 
 Reference: `PermanentUserData.js` of Yjs 13.6.33 (MIT licence, Kevin Jahns).
+
 "
 Class {
 	#name : 'YUserMapping',
@@ -12,7 +13,8 @@ Class {
 		'label',
 		'client',
 		'filter',
-		'record'
+		'record',
+		'missed'
 	],
 	#category : 'Yjs-Core-History',
 	#package : 'Yjs-Core',
@@ -49,7 +51,8 @@ YUserMapping >> filter: aBlock [
 YUserMapping >> initialize [
 
 	super initialize.
-	filter := [ true ]
+	filter := [ true ].
+	missed := YDeleteSet new
 ]
 
 { #category : 'accessing' }
@@ -64,6 +67,13 @@ YUserMapping >> label: aString [
 	label := aString
 ]
 
+{ #category : 'writing' }
+YUserMapping >> miss: aDeleteSet [
+
+	missed addAll: aDeleteSet.
+	missed compact
+]
+
 { #category : 'accessing' }
 YUserMapping >> record [
 
@@ -74,4 +84,12 @@ YUserMapping >> record [
 YUserMapping >> record: aRecord [
 
 	record := aRecord
+]
+
+{ #category : 'writing' }
+YUserMapping >> writeMissed [
+
+	missed isEmpty ifTrue: [ ^ self ].
+	record addDeletions: missed.
+	missed := YDeleteSet new
 ]
