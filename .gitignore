@@ -1,3 +1,4 @@
 node_modules/
 judge/traces/
+judge/upstream/
 judge/judge.log
