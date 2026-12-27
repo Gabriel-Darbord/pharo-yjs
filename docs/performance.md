@@ -79,6 +79,55 @@ To measure again, load the group `Judge`. It takes some minutes to write the tex
 (YAuthorsMeasure users: 100 edits: 100000) measure
 ```
 
+## The network
+
+The client and the server have WebSockets of their own, on top of those of Zinc.
+[pharo-websocket](https://github.com/Gabriel-Darbord/pharo-websocket) does the
+same work, and can also compress. We tried it in the place of our own, at the
+commit `a2fbc68`, with the messages of `YClient` and `YServer` unchanged.
+Everything runs in one image, and each number is the median of several runs:
+
+| | Our own | pharo-websocket |
+| --- | ---: | ---: |
+| a small change reaches ten other clients | 0.34 ms | 0.49 ms |
+| 200 open connections, both ends, nothing said yet | 8.0 MB | 9.1 MB |
+| the same, after 2 000 letters from each side | 10.9 MB | 13.1 MB |
+| open a text of 4 MB in one piece | 1 569 ms | 839 ms |
+| open a list of 4 MB in many pieces | 2 500 ms | 1 066 ms |
+| open 4 MB that cannot be compressed | 2 203 ms | 923 ms |
+| load the group `Network`, with nothing in the cache | 3.2 s | 1.7 s |
+
+Measured with Pharo 14 on an Apple M5 Max. pharo-websocket also needs 5 MB once,
+for the engines that compress. All connections share them, so they are not in the
+table.
+
+We keep our own, for these reasons:
+
+- Small changes are what the server sends most, and they take more than a third
+  longer. Both set the same number of timers. But pharo-websocket starts a process
+  for nearly every message that it sends, and our own keeps one for each
+  connection.
+- A connection needs more memory. Without compression the 200 connections need
+  11.4 MB after the 2 000 letters, which is still more.
+- A large document opens faster for one reason only. When the network is full,
+  `YSocket` waits 20 ms before it tries again, and pharo-websocket waits 5 ms.
+  With 2 ms in `YSocket`, the three documents open in 440, 570 and 394 ms. So
+  the other library is not needed for that.
+- Little code goes away. Counted in lines of methods, it is about 200 here, and
+  1 000 in the package of Zinc. pharo-websocket brings 3 800.
+
+Loading is faster with pharo-websocket, because Metacello brings the whole
+repository of Zinc for that one package. This happens once for each image, and
+does not outweigh the rest.
+
+To measure our own again, load the group `Judge`. The first line makes room for
+200 connections in the virtual machine:
+
+```st
+Smalltalk vm maxExternalSemaphoresSilently: 8192.
+YNetworkMeasure new measure
+```
+
 ## What costs time
 
 - **Many small transactions.** Each one tells its observers and makes an update.

@@ -20,3 +20,4 @@
 - A notepad: one text in a window of Pharo and in a web page.
 - A comparison with the unmodified Yjs in Node, with random programs, long
   sessions over the network and recordings of real typing.
+- A measure of what the network costs, in time and in memory.
