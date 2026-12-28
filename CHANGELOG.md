@@ -26,4 +26,7 @@
   hardly ever stops for a moment. A test sends it such a crowd, and sends the same
   one to the server of `@y/websocket-server`.
 - Large documents open three to five times as fast over the network.
+- A connection no longer keeps buffers as large as the largest document that went
+  through it. With a thousand clients and large documents, the server needs half the
+  memory.
 - A measure of what the network costs, in time and in memory.

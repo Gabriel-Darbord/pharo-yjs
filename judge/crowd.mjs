@@ -130,6 +130,7 @@ class Person {
     if (line?.readyState !== WebSocket.OPEN) return
     count('asleep')
     line.sleep()
+    this.room.probes.forEach(probe => probe.forget(this))
     this.pending = setTimeout(() => { if (this.provider.ws === line) line.wake() }, between(1000, 60000))
   }
 
@@ -191,6 +192,11 @@ class Probe {
   look (person) {
     if (!this.waiting.has(person) || Y.getState(person.doc.store, this.client) < this.clock) return
     if (this.waiting.get(person) === person.provider.ws) arrivals.push(performance.now() - this.since)
+    this.forget(person)
+  }
+
+  /** Also for who falls asleep: how long they sleep says nothing about the server. */
+  forget (person) {
     this.waiting.delete(person)
     if (this.waiting.size === 0) this.room.probes.delete(this)
   }
@@ -203,7 +209,7 @@ class Room {
     this.probes = new Set()
   }
 
-  /** One at a time. Who left or fell asleep meanwhile would keep a probe for ever. */
+  /** One at a time. Who left meanwhile would keep a probe for ever. */
   probe (writer) { this.probes = new Set([new Probe(this, writer)]) }
 
   get isEqual () {

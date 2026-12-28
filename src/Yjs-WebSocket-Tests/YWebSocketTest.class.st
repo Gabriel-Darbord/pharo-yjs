@@ -12,6 +12,13 @@ Class {
 YWebSocketTest >> connectedPair [
 	"Answer two WebSockets that are connected to each other."
 
+	^ self connectedPairOn: ZdcSocketStream
+]
+
+{ #category : 'running' }
+YWebSocketTest >> connectedPairOn: aClass [
+	"Answer two WebSockets that are connected to each other, each on a stream of aClass."
+
 	| listener client server |
 	listener := Socket newTCP.
 	client := Socket newTCP.
@@ -21,7 +28,7 @@ YWebSocketTest >> connectedPair [
 		          listener waitForAcceptFor: 5 ] ensure: [ listener destroy ].
 	^ {
 		  server.
-		  client } collect: [ :each | YWebSocket onStream: (ZdcSocketStream on: each) ]
+		  client } collect: [ :each | YWebSocket onStream: (aClass on: each) ]
 ]
 
 { #category : 'running' }
@@ -58,6 +65,26 @@ YWebSocketTest >> testCloseFrame [
 	socket := (self read: #[ 136 4 17 48 110 111 ]) last.
 	self assert: socket closeCode equals: 4400.
 	self assert: socket closeReason equals: 'no'
+]
+
+{ #category : 'tests' }
+YWebSocketTest >> testLargeMessageLeavesNoLargeBuffer [
+	"The stream of Zinc's server keeps its buffers as large as the largest piece that went through them."
+
+	| pair body streams |
+	pair := self connectedPairOn: SocketStream.
+	streams := pair collect: [ :each | each instVarNamed: #stream ].
+	body := ByteArray new: 1000000.
+	1 to: body size do: [ :index | body at: index put: index \\ 251 ].
+	{
+		pair.
+		pair reversed } do: [ :each |
+			each first sendBytes: body.
+			self assert: each last nextMessage equals: body ].
+	streams do: [ :each |
+			self assert: (each instVarNamed: #outBuffer) size <= 16384.
+			self assert: (each instVarNamed: #inBuffer) size <= 16384 ].
+	pair do: [ :each | each break ]
 ]
 
 { #category : 'tests' }

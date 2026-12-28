@@ -181,11 +181,15 @@ YWebSocket >> nextByte [
 
 { #category : 'reading' }
 YWebSocket >> nextBytes: anInteger [
+	"A SocketStream reads into its buffer, which grows to the size of the largest piece and never shrinks. So I ask only for small pieces."
 
-	| bytes |
-	anInteger = 0 ifTrue: [ ^ #[  ] ].
-	bytes := stream next: anInteger.
-	bytes size < anInteger ifTrue: [ ConnectionClosed signal ].
+	| bytes size |
+	bytes := ByteArray new: anInteger.
+	size := YFrameWriter sizeOfPiece.
+	1 to: anInteger by: size do: [ :start |
+			| count |
+			count := size min: anInteger - start + 1.
+			(stream readInto: bytes startingAt: start count: count) < count ifTrue: [ ConnectionClosed signal ] ].
 	^ bytes
 ]
 
@@ -241,6 +245,7 @@ YWebSocket >> onStream: aSocketStream [
 	YSocket adoptInstance: aSocketStream socket.
 	super onStream: aSocketStream.
 	aSocketStream binary.
+	aSocketStream autoFlush: true.
 	aSocketStream timeout: 30.
 	writer := YFrameWriter on: aSocketStream
 ]

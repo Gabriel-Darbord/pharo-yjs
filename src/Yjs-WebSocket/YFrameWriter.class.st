@@ -37,6 +37,13 @@ YFrameWriter class >> on: aSocketStream [
 		  yourself
 ]
 
+{ #category : 'constants' }
+YFrameWriter class >> sizeOfPiece [
+	"Answer how many bytes of a frame the stream gets at once. The buffer of a SocketStream begins with the same size."
+
+	^ 4 * 1024
+]
+
 { #category : 'initialization' }
 YFrameWriter >> initialize [
 
@@ -53,6 +60,23 @@ YFrameWriter >> keep: aBlock size: anInteger failing: failureBlock [
 	waitingSize := waitingSize + anInteger.
 	process ifNil: [
 		process := [ self writeWaitingFailing: failureBlock ] forkAt: Processor activePriority named: 'WebSocket writer' ]
+]
+
+{ #category : 'writing' }
+YFrameWriter >> nextPut: aByte [
+	"For a frame that writes itself."
+
+	stream nextPut: aByte
+]
+
+{ #category : 'writing' }
+YFrameWriter >> nextPutAll: aByteArray [
+	"For a frame that writes itself. A SocketStream copies what it writes to its buffer, which grows to the size of the largest piece and never shrinks. Such a large buffer also makes the image collect all its garbage at once. So the stream only gets small pieces."
+
+	| size |
+	size := self class sizeOfPiece.
+	1 to: aByteArray size by: size do: [ :start |
+	stream next: (size min: aByteArray size - start + 1) putAll: aByteArray startingAt: start ]
 ]
 
 { #category : 'private' }
@@ -107,8 +131,8 @@ YFrameWriter >> write: aFrame failing: aBlock [
 				ifTrue: [
 						| rest |
 						rest := self writeAtOnce: aFrame.
-						rest ifNotEmpty: [ self keep: [ stream nextPutAll: rest ] size: rest size failing: aBlock ] ]
-				ifFalse: [ self keep: [ aFrame writeOn: stream ] size: aFrame size failing: aBlock ] ]
+						rest ifNotEmpty: [ self keep: [ self nextPutAll: rest ] size: rest size failing: aBlock ] ]
+				ifFalse: [ self keep: [ self writeFrame: aFrame ] size: aFrame size failing: aBlock ] ]
 ]
 
 { #category : 'private' }
@@ -118,6 +142,15 @@ YFrameWriter >> writeAtOnce: aFrame [
 	| bytes |
 	bytes := ByteArray new: aFrame size + 14 streamContents: [ :output | aFrame writeOn: output ].
 	^ bytes allButFirst: (stream sendAtOnce: bytes)
+]
+
+{ #category : 'private' }
+YFrameWriter >> writeFrame: aFrame [
+	"The body of a masked frame comes byte by byte, and needs no pieces."
+
+	aFrame writeOn: (aFrame isMasked
+			 ifTrue: [ stream ]
+			 ifFalse: [ self ])
 ]
 
 { #category : 'private' }
