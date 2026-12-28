@@ -16,6 +16,35 @@ Class {
 }
 
 { #category : 'private' }
+YSocket class >> makeRoomFor: anInteger [
+	"Let the virtual machine know the semaphores of so many more sockets. It has a table for them, with 256 places at first, and an image fails to open a socket when the table is full. Pharo advises to choose the size when the image starts, because a signal may be lost while the table is copied. Only a signal from another thread can be lost so: those of the sockets come from the thread that copies."
+
+	| objects missing size |
+	size := Smalltalk vm maxExternalSemaphores ifNil: [ ^ self ].
+	objects := Smalltalk externalObjects.
+	missing := anInteger * self semaphoresOfOne - (objects count: [ :each | each isNil ]).
+	missing > 0 ifFalse: [ ^ self ].
+	"The image takes 20 places at a time"
+	missing := objects size + missing + 20.
+	missing > self maximumOfSemaphores ifTrue: [ NetworkError signal: 'There is no place for more sockets' ].
+	missing > size ifTrue: [ Smalltalk vm maxExternalSemaphoresSilently: missing ]
+]
+
+{ #category : 'private' }
+YSocket class >> maximumOfSemaphores [
+	"Answer how many places the virtual machine can have."
+
+	^ 65535
+]
+
+{ #category : 'private' }
+YSocket class >> semaphoresOfOne [
+	"Answer how many semaphores a socket has: one for the connection, one to read and one to write."
+
+	^ 3
+]
+
+{ #category : 'private' }
 YSocket >> retryDelay [
 	"Answer how many milliseconds I wait for space before I try again."
 

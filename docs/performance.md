@@ -120,11 +120,9 @@ Loading is faster with pharo-websocket, because Metacello brings the whole
 repository of Zinc for that one package. This happens once for each image, and
 does not outweigh the rest.
 
-To measure our own again, load the group `Judge`. The first line makes room for
-200 connections in the virtual machine:
+To measure our own again, load the group `Judge`:
 
 ```st
-Smalltalk vm maxExternalSemaphoresSilently: 8192.
 YNetworkMeasure new measure
 ```
 

@@ -19,6 +19,7 @@ server stop.
 - Only this computer can connect, until `address` says otherwise, and a web page only when it comes from this computer, until `origins` says otherwise.
 - `accept:` decides who may have which document.
 - `maximumMessageSize` and `maximumDocumentSize` are in bytes. The second one is for the document after the change, as `asUpdate` writes it. Who goes beyond is sent away with the code 4413.
+- `maximumConnections` is how many may be connected at the same time. One more is refused, and served again when somebody has left.
 - `pages` answers requests that are no WebSocket.
 
 A program may ask me for a document while it holds another one, in a transaction or an observer. So whoever holds my `mutex` never waits for a document: the document comes first, then the mutex.
@@ -39,7 +40,8 @@ Class {
 		'rooms',
 		'mutex',
 		'httpServer',
-		'ticker'
+		'ticker',
+		'maximumConnections'
 	],
 	#category : 'Yjs-WebSocket-Server',
 	#package : 'Yjs-WebSocket',
@@ -151,6 +153,7 @@ YServer >> initialize [
 	super initialize.
 	port := self class defaultPort.
 	address := self class thisComputer.
+	maximumConnections := 1024.
 	maximumMessageSize := 16 * 1024 * 1024.
 	maximumDocumentSize := 64 * 1024 * 1024.
 	acceptBlock := [ :request :name | true ].
@@ -186,6 +189,20 @@ YServer >> keepRoomNamed: aString [
 ]
 
 { #category : 'accessing' }
+YServer >> maximumConnections [
+	"Answer how many may be connected at the same time."
+
+	^ maximumConnections
+]
+
+{ #category : 'accessing' }
+YServer >> maximumConnections: anInteger [
+	"One more is sent away, and may come again when somebody has left. This counts from the next `start` on. The system has a limit of its own for open files."
+
+	maximumConnections := anInteger
+]
+
+{ #category : 'accessing' }
 YServer >> maximumDocumentSize [
 
 	^ maximumDocumentSize
@@ -218,8 +235,11 @@ YServer >> names [
 
 { #category : 'serving' }
 YServer >> note: anError [
+	"The one who hears of it may fail too, but not end the process that serves the others."
 
-	errorBlock value: anError
+	[ errorBlock value: anError ]
+		on: Error
+		do: [ :error | error traceCr ]
 ]
 
 { #category : 'accessing' }
@@ -328,10 +348,11 @@ YServer >> start [
 
 	self stop.
 	self checkPort.
-	httpServer := ZnServer on: port.
+	YSocket makeRoomFor: maximumConnections + 2.
+	httpServer := YServerListener server: self port: port.
 	httpServer
 		bindingAddress: address;
-		maximumNumberOfConcurrentConnections: 1024;
+		maximumNumberOfConcurrentConnections: maximumConnections;
 		delegate: (YServerDelegate server: self);
 		start.
 	self waitUntilListening.

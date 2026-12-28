@@ -5,12 +5,7 @@ I measure what the network costs: a YServer and its clients, all in this image, 
 YNetworkMeasure new measure
 ```
 
-Each number is the median of several. The virtual machine has a small table for what the sockets wait for, so make room before you measure the memory of many connections:
-
-```
-Smalltalk vm maxExternalSemaphoresSilently: 8192
-```
-
+Each number is the median of several.
 "
 Class {
 	#name : 'YNetworkMeasure',

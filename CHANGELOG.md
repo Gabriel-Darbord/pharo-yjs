@@ -20,4 +20,6 @@
 - A notepad: one text in a window of Pharo and in a web page.
 - A comparison with the unmodified Yjs in Node, with random programs, long
   sessions over the network and recordings of real typing.
+- The server serves as many clients as `maximumConnections` says, refuses one more,
+  and goes on when the system has no place for a connection.
 - A measure of what the network costs, in time and in memory.
