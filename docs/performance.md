@@ -103,8 +103,10 @@ table.
 
 We measured our own again after the server learned to serve a thousand clients.
 The numbers of pharo-websocket are from before, when our own needed 0.34 ms for the
-small change. A small change is as fast as then: the older version, measured again
-in the same way on the same day, also needs 0.33 ms.
+small change. The older version, measured again in the same way on the same day,
+needs 0.33 ms too. In 45 rounds of each, taken in turn, the new one was 3 % slower:
+0.338 ms, and 0.328 ms before. With eleven clients of `y-websocket` outside of the
+image, it was 3 % faster: 0.174 ms, and 0.179 ms before.
 
 We keep our own, for these reasons:
 
