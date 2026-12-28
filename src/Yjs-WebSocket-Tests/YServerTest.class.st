@@ -509,9 +509,10 @@ YServerTest >> testPages [
 
 { #category : 'tests - limits' }
 YServerTest >> testPlacesTakenByOtherCode [
-	"The other end has its places before, so that only the server can make room."
+	"The other end has its places before, so that only the server can make room. The table of the virtual machine gets twice as large then, and never smaller, so an image does not do this over and over."
 
 	| socket taken |
+	(Smalltalk vm maxExternalSemaphores ifNil: [ SmallInteger maxVal ]) > 10000 ifTrue: [ ^ self skip: 'The table is large already' ].
 	socket := Socket newTCP.
 	taken := OrderedCollection new.
 	[
@@ -662,8 +663,8 @@ YServerTest >> testStateGoesWithTheLastConnection [
 	state := YAwareness on: (YDocument new
 			          clientId: 5;
 			          yourself).
-	first := room addConnectionOn: YWebSocket new.
-	second := room addConnectionOn: YWebSocket new.
+	first := room addConnectionOn: (YConnectionInMemory webSocketOn: #[  ]).
+	second := room addConnectionOn: (YConnectionInMemory webSocketOn: #[  ]).
 	{
 		first.
 		second } do: [ :each |

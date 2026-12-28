@@ -2,7 +2,7 @@ name: Pharo
 
 # Runs the tests on one version of Pharo, for the workflows that call it, with a
 # short comparison with the unmodified Yjs in Node: random programs, sessions
-# through both servers and some recordings of real typing.
+# and a crowd through both servers, and some recordings of real typing.
 on:
   workflow_call:
     inputs:
@@ -33,14 +33,19 @@ jobs:
       - name: Check what Yjs itself tells about authors
         run: node authors.mjs
         working-directory: judge
+      # A thousand clients are more open files than many systems allow at first.
+      - name: Send a crowd to the server of Yjs
+        run: ulimit -n 8192 && node crowd.mjs --seconds 20
+        working-directory: judge
       - name: Start the judge
         run: |
+          ulimit -n 8192
           nohup node judge.mjs 45017 > judge.log 2>&1 &
           for _ in $(seq 50); do grep -q 45017 judge.log && exit 0; sleep 0.2; done
           cat judge.log; exit 1
         working-directory: judge
       # Metacello loads the dependency from GitHub, under its rate limit.
-      - run: smalltalkci -s ${{ inputs.smalltalk }}
+      - run: ulimit -n 8192 && smalltalkci -s ${{ inputs.smalltalk }}
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -48,9 +53,10 @@ jobs:
           YJS_JUDGE_PORT: 45017
           YJS_JUDGE_PROGRAMS: 2100
           YJS_JUDGE_SECONDS: 20
+          YJS_JUDGE_CLIENTS: 1000
           YJS_TRACES: ${{ github.workspace }}/judge/traces
           YJS_TRACES_NAMES: sveltecomponent json-crdt-blog-post friendsforever clownschool
         timeout-minutes: 30
-      - name: Show what the judge said
-        if: failure()
+      - name: Show what the judge said, with the crowd at the server of Pharo
+        if: always()
         run: cat judge/judge.log

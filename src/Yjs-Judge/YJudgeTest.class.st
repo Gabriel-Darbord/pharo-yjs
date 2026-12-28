@@ -5,6 +5,7 @@ Start it with `node judge/judge.mjs 45017`, and give the port in the environment
 
 - `YJS_JUDGE_PROGRAMS` says how many programs run, and `YJS_JUDGE_SEED` where they begin.
 - `YJS_JUDGE_SECONDS` says how long the copies type together through a server.
+- `YJS_JUDGE_CLIENTS` says how many clients use the server in the test of a crowd.
 "
 Class {
 	#name : 'YJudgeTest',
@@ -41,6 +42,13 @@ YJudgeTest >> defaultTimeLimit [
 	"The programs are many, and their number is given from outside."
 
 	^ 2 hours
+]
+
+{ #category : 'private' }
+YJudgeTest >> memoryIn: aDictionary at: aString [
+	"Answer how much more memory the server needed then than before the crowd came."
+
+	^ ((aDictionary at: aString) at: 'memory') - ((aDictionary at: 'before') at: 'memory')
 ]
 
 { #category : 'private' }
@@ -121,6 +129,34 @@ YJudgeTest >> testCopiesThatStayDifferentInYjs [
 	self assert: program isApartInYjs.
 	self assertEmpty: (YJudgeProgram runFrom: 404568 to: 404568 on: judge).
 	self deny: (YJudgeProgram seed: 1 on: judge) isApartInYjs
+]
+
+{ #category : 'tests' }
+YJudgeTest >> testCrowdThroughTheServerOfPharo [
+	"Many clients come, type, sleep, break off and leave, see judge/crowd.mjs. All that they wrote is kept, and nothing else of them stays."
+
+	| folder server errors clients command result |
+	folder := (FileReference newTempFilePrefix: 'crowd-' suffix: '') ensureCreateDirectory.
+	errors := OrderedCollection new.
+	server := (YServer on: 0)
+		          folder: folder;
+		          pages: YServerCounts new;
+		          whenErrorDo: [ :error | errors add: error description ];
+		          start.
+	clients := self setting: 'YJS_JUDGE_CLIENTS' ifAbsent: [ 100 ].
+	command := {
+		           ('do' -> 'crowd').
+		           ('url' -> server url).
+		           ('clients' -> clients).
+		           ('documents' -> (clients / 10) ceiling).
+		           ('seconds' -> (self setting: 'YJS_JUDGE_SECONDS' ifAbsent: [ 5 ])) } asDictionary.
+	result := [ judge call: command ] ensure: [
+			          server stop.
+			          folder ensureDeleteAll ].
+	self assertEmpty: errors.
+	self assert: (result at: 'isKept').
+	self assert: (result at: 'isBack').
+	self assert: (self memoryIn: result at: 'after') * 4 < (self memoryIn: result at: 'crowded')
 ]
 
 { #category : 'tests' }

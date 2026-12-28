@@ -2,6 +2,8 @@
 I hold every struct of a document, a YStructList for each client.
 
 I also keep what cannot be used yet: an update may arrive before another one that it needs. `pendingStructs` is an update with those structs, `pendingMissing` a YStateVector of the clocks that it waits for, and `pendingDeletions` a YDeleteSet of elements that are not there yet. The update is in version 2 of the format, as in Yjs.
+
+Every transaction needs my state vector at its beginning and at its end, and a document can have many clients. So I keep the last one in `vector`, and in `grown` the clients that added something since.
 "
 Class {
 	#name : 'YStructStore',
@@ -10,7 +12,9 @@ Class {
 		'lists',
 		'pendingStructs',
 		'pendingMissing',
-		'pendingDeletions'
+		'pendingDeletions',
+		'vector',
+		'grown'
 	],
 	#category : 'Yjs-Core-Structs',
 	#package : 'Yjs-Core',
@@ -20,6 +24,7 @@ Class {
 { #category : 'adding' }
 YStructStore >> add: aStruct [
 
+	grown add: aStruct client.
 	^ (lists at: aStruct client ifAbsentPut: [ YStructList new ]) add: aStruct
 ]
 
@@ -83,7 +88,9 @@ YStructStore >> hasMissingArrived [
 YStructStore >> initialize [
 
 	super initialize.
-	lists := OrderedDictionary new
+	lists := OrderedDictionary new.
+	vector := YStateVector new.
+	grown := Set new
 ]
 
 { #category : 'testing' }
@@ -154,12 +161,23 @@ YStructStore >> replace: aStruct by: anotherStruct [
 ]
 
 { #category : 'accessing' }
-YStructStore >> stateVector [
+YStructStore >> sharedStateVector [
+	"Answer how much I have. The answer is the same object as long as nothing is added. So nobody may change it, and it does not change when I do."
 
-	| vector |
-	vector := YStateVector new.
-	lists keysAndValuesDo: [ :client :list | vector clockOf: client put: list endClock ].
+	grown isEmpty ifTrue: [ ^ vector ].
+	vector := vector copy.
+	lists size = vector size
+		ifTrue: [ grown do: [ :client | vector clockOf: client put: (self clockOf: client) ] ]
+		ifFalse: [ lists keysDo: [ :client | vector clockOf: client put: (self clockOf: client) ] ].
+	grown := Set new.
 	^ vector
+]
+
+{ #category : 'accessing' }
+YStructStore >> stateVector [
+	"Answer a YStateVector of its own for whoever asks."
+
+	^ self sharedStateVector copy
 ]
 
 { #category : 'accessing' }
@@ -216,7 +234,7 @@ YStructStore >> writeStructsOn: anEncoder since: aStateVector [
 
 	| clients |
 	clients := OrderedCollection new.
-	lists keysAndValuesDo: [ :client :list | list endClock > (aStateVector clockOf: client) ifTrue: [ clients add: client ] ].
+	lists keysDo: [ :client | (self clockOf: client) > (aStateVector clockOf: client) ifTrue: [ clients add: client ] ].
 	anEncoder writeUint: clients size.
 	(clients sort: [ :a :b | a > b ]) do: [ :client |
 		(lists at: client) writeOn: anEncoder client: client since: (aStateVector clockOf: client) ]

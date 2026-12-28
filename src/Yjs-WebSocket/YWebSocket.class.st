@@ -2,7 +2,7 @@
 I am a WebSocket of Zinc for bytes, between programs that do not trust each other.
 
 - A message has a maximum size, and is refused before it is read.
-- What I send waits in a queue that one process writes. Whoever sends does not wait for a slow network, and when too much waits the connection ends.
+- Whoever sends does not wait for a slow network. What it does not take at once waits, see YFrameWriter, and when too much waits the connection ends.
 - When nothing comes for `timeout` seconds I ask the other end whether it is still there, and when it says nothing either, the connection ends.
 - `closeCode` and `closeReason` tell why the connection ended. 1006 says that it ended without a word.
 "
@@ -12,12 +12,11 @@ Class {
 	#instVars : [
 		'maximumMessageSize',
 		'maximumWaitingSize',
-		'outgoing',
-		'waitingSize',
 		'isEnding',
 		'isAlive',
 		'closeCode',
-		'closeReason'
+		'closeReason',
+		'writer'
 	],
 	#category : 'Yjs-WebSocket-Sockets',
 	#package : 'Yjs-WebSocket',
@@ -28,6 +27,16 @@ Class {
 YWebSocket class >> defaultMaximumMessageSize [
 
 	^ 16 * 1024 * 1024
+]
+
+{ #category : 'private' }
+YWebSocket >> askWhetherAlive [
+	"Nothing came for a while. Answer false when I asked before already."
+
+	isAlive ifFalse: [ ^ false ].
+	isAlive := false.
+	self ping.
+	^ true
 ]
 
 { #category : 'running' }
@@ -87,17 +96,8 @@ YWebSocket >> closeWith: anInteger reason: aString [
 YWebSocket >> finish [
 	"Let the last frames go out. When I am the one who ends, the other end has a moment to read them: closing at once would take them away. When they do not go out in time, nobody reads them."
 
-	| isWritten waiting |
-	isWritten := false.
-	waiting := Semaphore new.
 	[
-		stream isConnected ifFalse: [ ^ self break ].
-		outgoing nextPut: [
-				stream flush.
-				isWritten := true.
-				waiting signal ].
-		waiting waitTimeoutMilliseconds: 2000.
-		isWritten ifFalse: [ ^ self break ].
+		(stream isConnected and: [ writer waitUntilEmptyFor: 2000 ]) ifFalse: [ ^ self break ].
 		isAlive ifTrue: [ [ [ (stream next: 1024) size = 1024 ] whileTrue ] valueWithin: 2 seconds onTimeout: [ ] ].
 		stream close ]
 		on: NetworkError , PrimitiveFailed
@@ -120,13 +120,19 @@ YWebSocket >> handleControlFrame: aFrame [
 	self sendFrame: ZnWebSocketFrame close
 ]
 
+{ #category : 'reading' }
+YWebSocket >> hasNothingToRead [
+
+	^ [ isEnding not and: [ stream isConnected and: [ stream isDataAvailable not ] ] ]
+		  on: NetworkError , PrimitiveFailed
+		  do: [ :error | false ]
+]
+
 { #category : 'initialization' }
 YWebSocket >> initialize [
 
 	super initialize.
 	maximumMessageSize := self class defaultMaximumMessageSize.
-	outgoing := SharedQueue new.
-	waitingSize := 0.
 	isEnding := false.
 	isAlive := true.
 	closeCode := 1006.
@@ -234,7 +240,8 @@ YWebSocket >> onStream: aSocketStream [
 	YSocket adoptInstance: aSocketStream socket.
 	super onStream: aSocketStream.
 	aSocketStream binary.
-	aSocketStream timeout: 30
+	aSocketStream timeout: 30.
+	writer := YFrameWriter on: aSocketStream
 ]
 
 { #category : 'private' }
@@ -290,30 +297,36 @@ YWebSocket >> refuseWith: anInteger reason: aString [
 	self runWith: [ :bytes |  ]
 ]
 
+{ #category : 'reading' }
+YWebSocket >> rest [
+	"Wait for the next message, or the end. nextMessage waits too, but many methods deep, and what they hold gets old before it goes on. A server with a thousand connections then has to look through all its memory every few seconds to be rid of it."
+
+	[ self hasNothingToRead ] whileTrue: [
+		(stream socket isSilentFor: stream timeout) ifTrue: [ self askWhetherAlive ifFalse: [ ^ self break ] ] ]
+]
+
 { #category : 'protocol' }
 YWebSocket >> runWith: aBlock [
 	"Evaluate aBlock with the bytes of each message until the connection ends. An error in aBlock ends it too, and goes to the sender."
 
-	| writer message |
-	writer := [ self write ] forkAt: Processor activePriority named: 'WebSocket writer'.
-	[ [ (message := self nextMessage) isNil ] whileFalse: [ aBlock value: message ] ] ensure: [
+	| message |
+	[
+		[
+			self rest.
+			(message := self nextMessage) isNil ] whileFalse: [ aBlock value: message ] ] ensure: [
 			self finish.
-			writer terminate ]
+			writer stop ]
 ]
 
 { #category : 'private' }
 YWebSocket >> sendFrame: aFrame [
-	"The frame waits until the writer has time for it."
+	"The one who sends hears nothing of a connection that broke. The one who reads finds out."
 
-	| size |
-	size := aFrame size.
-	waitingSize + size > self maximumWaitingSize ifTrue: [ ^ self break ].
-	waitingSize := waitingSize + size.
-	outgoing nextPut: [
-			aFrame
-				masked: self isClient;
-				writeOn: stream.
-			waitingSize := waitingSize - size ]
+	writer waitingSize + aFrame size > self maximumWaitingSize ifTrue: [ ^ self break ].
+	aFrame masked: self isClient.
+	[ writer write: aFrame failing: [ self break ] ]
+		on: NetworkError , PrimitiveFailed
+		do: [ :error | self break ]
 ]
 
 { #category : 'private' }
@@ -341,20 +354,5 @@ YWebSocket >> waitForByte [
 	[
 		[ ^ stream next ifNil: [ ConnectionClosed signal ] ]
 			on: ConnectionTimedOut
-			do: [ :error |
-					isAlive ifFalse: [ ^ nil ].
-					isAlive := false.
-					self ping ] ] repeat
-]
-
-{ #category : 'private' }
-YWebSocket >> write [
-	"Write what waits, one after the other."
-
-	[
-		[
-			outgoing next value.
-			outgoing isEmpty ifTrue: [ stream flush ] ] repeat ]
-		on: NetworkError , PrimitiveFailed
-		do: [ :error | self break ]
+			do: [ :error | self askWhetherAlive ifFalse: [ ^ nil ] ] ] repeat
 ]

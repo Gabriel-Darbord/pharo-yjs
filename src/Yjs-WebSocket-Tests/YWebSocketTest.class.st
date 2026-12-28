@@ -29,9 +29,8 @@ YWebSocketTest >> read: aByteArray [
 	"Answer the messages in some bytes, and the socket that read them."
 
 	| socket messages |
-	socket := YWebSocket new.
+	socket := YConnectionInMemory webSocketOn: aByteArray.
 	socket maximumMessageSize: 70000.
-	socket instVarNamed: #stream put: aByteArray readStream.
 	messages := OrderedCollection new.
 	[ [ socket isEnding ] whileFalse: [ socket readMessage ifNotNil: [ :bytes | messages add: bytes ] ] ]
 		on: ConnectionClosed
@@ -89,9 +88,56 @@ YWebSocketTest >> testMaskedMessage [
 ]
 
 { #category : 'tests' }
+YWebSocketTest >> testOnlyAFullNetworkNeedsAWriter [
+	"What goes out at once needs no process, and the messages keep their order when some of them must wait."
+
+	| pair writer sizes arrived end |
+	pair := self connectedPair.
+	pair first maximumWaitingSize: 200000000.
+	writer := pair first instVarNamed: #writer.
+	sizes := (1 to: 60) collect: [ :index |
+			         index even
+				         ifTrue: [ 1000000 ]
+				         ifFalse: [ index ] ].
+	arrived := OrderedCollection new.
+	end := Semaphore new.
+	[
+		pair first sendBytes: #[ 1 ].
+		self assert: (writer waitUntilEmptyFor: 0).
+		sizes do: [ :each | pair first sendBytes: (ByteArray new: each) ].
+		self assert: writer waitingSize > 0.
+		self deny: (writer waitUntilEmptyFor: 0).
+		[
+			pair last runWith: [ :bytes |
+					arrived add: bytes size.
+					arrived size = 61 ifTrue: [ end signal ] ] ] fork.
+		self assert: (writer waitUntilEmptyFor: 20000).
+		self assert: writer waitingSize equals: 0.
+		end waitTimeoutSeconds: 20.
+		self assert: arrived asArray equals: #( 1 ) , sizes ] ensure: [
+			writer stop.
+			pair do: [ :each | each break ] ]
+]
+
+{ #category : 'tests' }
 YWebSocketTest >> testParts [
 
 	self assert: (self read: #[ 2 1 7 137 0 0 2 8 9 128 0 130 1 1 ]) first equals: #( #[ 7 8 9 ] #[ 1 ] )
+]
+
+{ #category : 'tests' }
+YWebSocketTest >> testSilentEndIsAskedAndLeft [
+	"The other end is there but does not answer. It is asked once, and then the connection ends."
+
+	| pair start |
+	pair := self connectedPair.
+	[
+		pair first timeout: 0.1.
+		start := Time millisecondClockValue.
+		pair first runWith: [ :bytes |  ].
+		self assert: (Time millisecondsSince: start) >= 200.
+		self assert: pair first closeCode equals: 1006.
+		self assert: (pair last nextFrameUpTo: 100) isPing ] ensure: [ pair do: [ :each | each break ] ]
 ]
 
 { #category : 'tests' }
@@ -119,6 +165,19 @@ YWebSocketTest >> testTooLargeMessage [
 	self assert: socket closeCode equals: 4413.
 	socket := (self read: #[ 2 127 0 0 0 0 0 1 17 112 ] , (ByteArray new: 70000) , #[ 128 1 ]) last.
 	self assert: socket closeCode equals: 4413
+]
+
+{ #category : 'tests' }
+YWebSocketTest >> testTooMuchWaits [
+	"Nobody reads. The connection ends before the server has no memory left."
+
+	| pair |
+	pair := self connectedPair.
+	pair first maximumWaitingSize: 5000000.
+	[
+		20 timesRepeat: [ pair first isEnding ifFalse: [ pair first sendBytes: (ByteArray new: 1000000) ] ].
+		self assert: pair first isEnding.
+		self deny: pair first isConnected ] ensure: [ pair do: [ :each | each break ] ]
 ]
 
 { #category : 'tests' }

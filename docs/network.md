@@ -113,6 +113,12 @@ limit before Pharo starts, for example with `ulimit -n 4096` in the same shell.
 When there are too few, the server tells it to `whenErrorDo:`, keeps those who are
 connected, and lets others in again when there is a free one.
 
+Nobody waits for a slow client. What its network does not take at once waits in the
+memory of the server, and when that is more than four messages of the maximum
+size, the connection is closed. The others get their messages meanwhile. A client
+that falls asleep or loses its network without a word is asked after a while
+whether it is there. When it does not answer, its connection ends too.
+
 There is no TLS and no list of users. Before other computers can connect, put a
 proxy with TLS before the server, and use `accept:`.
 

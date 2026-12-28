@@ -44,11 +44,32 @@ YSocket class >> semaphoresOfOne [
 	^ 3
 ]
 
+{ #category : 'receiving' }
+YSocket >> isSilentFor: aNumber [
+	"Wait until something happens. Answer whether nothing did for so many seconds."
+
+	self dataAvailable ifTrue: [ ^ false ].
+	readSemaphore ifNil: [ ^ false ].
+	^ readSemaphore waitTimeoutMilliseconds: (aNumber * 1000) truncated
+]
+
 { #category : 'private' }
 YSocket >> retryDelayAfter: anInteger [
 	"Answer how many milliseconds I wait for space, when I waited anInteger before. A reader that is fast makes space at once, and one that sleeps should cost nothing."
 
 	^ anInteger * 2 min: 20
+]
+
+{ #category : 'sending' }
+YSocket >> sendAtOnce: aByteArray [
+	"Answer how many of the bytes the network took. I do not wait for it. None go out when the connection is over."
+
+	self isConnected ifFalse: [ ^ 0 ].
+	^ self
+		  primSocket: socketHandle
+		  sendData: aByteArray
+		  startIndex: 1
+		  count: aByteArray size
 ]
 
 { #category : 'sending' }

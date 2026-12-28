@@ -181,10 +181,8 @@ YNetworkMeasure >> serveDuring: aBlock [
 
 { #category : 'private' }
 YNetworkMeasure >> usedMemory [
-	"Answer how many bytes all objects need together. The virtual machine only tells how full its space for old objects is, and new ones are missing there."
 
-	3 timesRepeat: [ Smalltalk garbageCollect ].
-	^ SystemNavigation default allObjects inject: 0 into: [ :sum :each | sum + each sizeInMemory ]
+	^ YServerCounts new memory
 ]
 
 { #category : 'private' }

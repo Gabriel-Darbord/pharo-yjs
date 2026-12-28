@@ -118,12 +118,54 @@ type at the same time through a server: first the one of `@y/websocket-server`,
 then `YServer`. Their connections are cut and restored. In the end all must be
 the same.
 
+**A crowd.** `judge/crowd.mjs` is a program for Node with many clients of the
+unmodified `y-websocket`, which use one server together. Each client is a person
+with a document. They type, move their cursor, leave, and come back or are
+followed by somebody else. Their connections break off, and their computers fall
+asleep without a word. In the end it checks two things:
+
+- All copies of a document are equal, also a new one that is read when everybody
+  has left. So the server kept all that was typed.
+- What the server holds is back where it began: its processes and its sockets. It
+  prints the memory too, and the test looks at it.
+
+It also prints how long a change takes to the others, how long a document takes to
+open, and how much of the processor the server needs. `YServerCounts` tells it
+what the image holds.
+
+The same program runs against both servers. Without an address, it starts the one
+of `@y/websocket-server` itself, which keeps its documents in a folder too:
+
+```sh
+cd judge
+ulimit -n 8192
+node crowd.mjs --clients 1000 --documents 100 --seconds 60
+```
+
+For `YServer`, start it in an image, and give its address:
+
+```st
+YServer new
+	folder: 'documents' asFileReference;
+	pages: YServerCounts new;
+	start
+```
+
+```sh
+node crowd.mjs --clients 1000 --documents 100 --seconds 60 --url ws://127.0.0.1:1234
+```
+
+Each client is an open file, for the program and for the server, so both need a
+higher limit, as above. `YJudgeTest` runs a short crowd too. The results of an
+hour are in [Time and memory](performance.md#a-crowd-for-an-hour).
+
 | Variable | Meaning |
 | --- | --- |
 | `YJS_JUDGE_PORT` | where the judge is; without it these tests are skipped |
 | `YJS_JUDGE_PROGRAMS` | how many random programs of each kind run |
 | `YJS_JUDGE_SEED` | the first seed |
-| `YJS_JUDGE_SECONDS` | how long a session is |
+| `YJS_JUDGE_SECONDS` | how long a session or a crowd is |
+| `YJS_JUDGE_CLIENTS` | how many clients a crowd has |
 
 `YJudgeSession` lets several images take part in one session. Its comment shows
 how.
@@ -139,9 +181,10 @@ both versions of the format.
 node judge/traces.mjs download
 ```
 
-brings the recordings, and checks that they are the ones we know. Set
-`YJS_TRACES` to the folder `judge/traces`, and run `YTraceTest`.
-`YJS_TRACES_NAMES` says which ones, with spaces between them.
+brings the recordings, and checks that they are the ones we know. When their
+server is down for a moment, it tries again for some minutes. Set `YJS_TRACES` to
+the folder `judge/traces`, and run `YTraceTest`. `YJS_TRACES_NAMES` says which
+ones, with spaces between them.
 
 `node judge/traces.mjs` runs Yjs, and writes `judge/traces.json`. The results are
 in [Time and memory](performance.md).
@@ -168,5 +211,6 @@ in these pages, when `YJS_REPOSITORY` names the folder of the repository.
 ## On GitHub
 
 Every pull request runs all of this on Linux, with fewer programs, shorter
-sessions and the small recordings. Pharo 13 and 14 must pass. Pharo 15 is still
-in development and may break for other reasons, so it runs as an optional check.
+sessions, the small recordings, and a crowd of 1 000 clients for some seconds at
+each of the two servers. Pharo 13 and 14 must pass. Pharo 15 is still in
+development and may break for other reasons, so it runs as an optional check.
