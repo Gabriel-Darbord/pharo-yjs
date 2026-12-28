@@ -129,6 +129,10 @@ asleep without a word. In the end it checks two things:
 - What the server holds is back where it began: its processes and its sockets. It
   prints the memory too, and the test looks at it.
 
+It counts how many connections the server refused because all places were taken:
+`refused` should be 0. `not connected` counts those that the system itself did not
+let in, because too many came at the same moment.
+
 It also prints how long a change takes to the others, how long a document takes to
 open, and how much of the processor the server needs. `YServerCounts` tells it
 what the image holds.

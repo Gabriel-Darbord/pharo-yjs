@@ -154,6 +154,7 @@ YJudgeTest >> testCrowdThroughTheServerOfPharo [
 			          server stop.
 			          folder ensureDeleteAll ].
 	self assertEmpty: errors.
+	self assert: ((result at: 'happened') at: 'refused') equals: 0.
 	self assert: (result at: 'isKept').
 	self assert: (result at: 'isBack').
 	self assert: (self memoryIn: result at: 'after') * 4 < (self memoryIn: result at: 'crowded')

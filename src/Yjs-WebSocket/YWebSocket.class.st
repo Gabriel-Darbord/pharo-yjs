@@ -16,7 +16,8 @@ Class {
 		'isAlive',
 		'closeCode',
 		'closeReason',
-		'writer'
+		'writer',
+		'askedAt'
 	],
 	#category : 'Yjs-WebSocket-Sockets',
 	#package : 'Yjs-WebSocket',
@@ -34,6 +35,7 @@ YWebSocket >> askWhetherAlive [
 	"Nothing came for a while. Answer false when I asked before already."
 
 	isAlive ifFalse: [ ^ false ].
+	askedAt := Time millisecondClockValue.
 	isAlive := false.
 	self ping.
 	^ true
@@ -109,9 +111,11 @@ YWebSocket >> handleControlFrame: aFrame [
 
 	aFrame isPing ifTrue: [ ^ self pong: aFrame body ].
 	aFrame isClose ifFalse: [ ^ self ].
-	isAlive := false.
-	isEnding ifTrue: [ ^ self ].
+	isEnding ifTrue: [
+			isAlive := false.
+			^ self ].
 	isEnding := true.
+	isAlive := false.
 	aFrame size >= 2 ifTrue: [
 			closeCode := aFrame body first * 256 + aFrame body second.
 			closeReason := [ (aFrame body allButFirst: 2) utf8Decoded ]
@@ -344,6 +348,15 @@ YWebSocket >> shortened: aByteArray [
 	size := 123.
 	[ (aByteArray at: size + 1) between: 128 and: 191 ] whileTrue: [ size := size - 1 ].
 	^ aByteArray first: size
+]
+
+{ #category : 'accessing' }
+YWebSocket >> silence [
+	"Answer how many milliseconds I have been waiting to hear whether the other end is still there. It is 0 when I did not ask, when it answered, and when the connection is about to end."
+
+	^ (isAlive or: [ isEnding ])
+		  ifTrue: [ 0 ]
+		  ifFalse: [ Time millisecondsSince: askedAt ]
 ]
 
 { #category : 'accessing' }

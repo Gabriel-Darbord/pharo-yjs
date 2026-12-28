@@ -3,6 +3,8 @@ I accept the connections of a YServer, and go on whatever happens to one of them
 
 The server of Zinc ends for good when a connection cannot be accepted, because its process has nobody to handle the error. This happens when the virtual machine has no place left for the semaphores of a socket, or when the system allows no more open files. I tell the error to the server, wait a moment and go on. When the system took my socket away, I open a new one at the same port.
 
+When all places are taken, I refuse a connection. But first I look for one that says nothing any more. Often it is the old connection of the very person who comes: their computer slept or lost its network, and `y-websocket` makes a new connection long before I would give up the old one. So the old one gives its place. `refused` counts whom I refused since I last told it to the server.
+
 I am made and started by a YServer:
 
 ```smalltalk
@@ -17,7 +19,8 @@ Class {
 	#name : 'YServerListener',
 	#superclass : 'ZnManagingMultiThreadedServer',
 	#instVars : [
-		'server'
+		'server',
+		'refused'
 	],
 	#category : 'Yjs-WebSocket-Server',
 	#package : 'Yjs-WebSocket',
@@ -30,6 +33,22 @@ YServerListener class >> server: aServer port: anInteger [
 	^ (self on: anInteger)
 		  setServer: aServer;
 		  yourself
+]
+
+{ #category : 'private' }
+YServerListener >> freePlace [
+	"End the connection that says nothing any more for the longest time, if there is one. Its place is free at once, and its process ends a little later."
+
+	server silentWebSocket ifNotNil: [ :webSocket |
+			self lock critical: [ self connections remove: webSocket stream ifAbsent: [ ] ].
+			webSocket break ]
+]
+
+{ #category : 'initialization' }
+YServerListener >> initialize [
+
+	super initialize.
+	refused := 0
 ]
 
 { #category : 'private' }
@@ -80,10 +99,24 @@ YServerListener >> listenLoop [
 						self retryDelay wait ] ] repeat ] ifCurtailed: [ self releaseServerSocket ]
 ]
 
+{ #category : 'server' }
+YServerListener >> noteRefused [
+	"Tell the server how many connections I refused. Whoever is refused soon tries again, so an error for each of them would hide all others."
+
+	| count |
+	self lock critical: [
+			count := refused.
+			refused := 0 ].
+	count = 0 ifTrue: [ ^ self ].
+	server note:
+		(NetworkError new messageText: ('Refused connections: {1}. All places are taken, see maximumConnections:' format: { count }))
+]
+
 { #category : 'private' }
 YServerListener >> rejectConnection: aSocketStream [
 	"Say that there are too many. The other end may be gone already, or not read it."
 
+	self lock critical: [ refused := refused + 1 ].
 	[ super rejectConnection: aSocketStream ]
 		on: NetworkError , PrimitiveFailed
 		do: [ :error |
@@ -115,4 +148,11 @@ YServerListener >> serveNext [
 YServerListener >> setServer: aServer [
 
 	server := aServer
+]
+
+{ #category : 'private' }
+YServerListener >> socketStreamOn: aSocket [
+
+	self connections size < (ZnCurrentOptions at: #maximumNumberOfConcurrentConnections) ifFalse: [ self freePlace ].
+	^ super socketStreamOn: aSocket
 ]

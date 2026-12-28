@@ -553,6 +553,24 @@ YServerTest >> testRefusedClient [
 		waitUntilSynced
 ]
 
+{ #category : 'tests - limits' }
+YServerTest >> testRefusedConnectionsAreTold [
+	"Once for all of them, as each comes again soon."
+
+	| sockets |
+	server
+		maximumConnections: 1;
+		start.
+	sockets := { (self webSocketFor: 'notes') }.
+	3 timesRepeat: [ self should: [ self webSocketFor: 'notes' ] raise: NetworkError , ZnWebSocketFailed ].
+	server refresh.
+	self assert: errors size equals: 1.
+	self assert: (errors first messageText includesSubstring: '3').
+	server refresh.
+	self assert: errors size equals: 1.
+	sockets do: [ :each | each break ]
+]
+
 { #category : 'tests - several processes' }
 YServerTest >> testServerInATransaction [
 	"A program that holds a document asks the server for others, while a client waits for that document."
@@ -618,6 +636,30 @@ YServerTest >> testServerThatStartsAgain [
 	server start.
 	self waitUntil: [ client isSynced ].
 	self waitUntil: [ ((server documentNamed: 'notes') getText: 'text') string = 'Hello' ]
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testSilentConnectionGivesItsPlace [
+	"The computer of a client sleeps, and the client comes again before the server gives up the old connection."
+
+	| sockets silent |
+	server
+		maximumConnections: 2;
+		start.
+	sockets := OrderedCollection new.
+	sockets add: (self webSocketFor: 'notes').
+	self waitUntil: [ (self roomNamed: 'notes') connections size = 1 ].
+	silent := (self roomNamed: 'notes') connections first.
+	sockets add: (self webSocketFor: 'notes').
+	self waitUntil: [ (self roomNamed: 'notes') connections size = 2 ].
+	(silent instVarNamed: #webSocket) askWhetherAlive.
+	self should: [ self webSocketFor: 'notes' ] raise: NetworkError , ZnWebSocketFailed.
+	(server patienceWithSilence + 100) milliSeconds wait.
+	sockets add: (self webSocketFor: 'notes').
+	self waitUntil: [ (self roomNamed: 'notes') connections size = 2 ].
+	self deny: ((self roomNamed: 'notes') connections includes: silent).
+	self should: [ self webSocketFor: 'notes' ] raise: NetworkError , ZnWebSocketFailed.
+	sockets do: [ :each | each break ]
 ]
 
 { #category : 'tests - limits' }

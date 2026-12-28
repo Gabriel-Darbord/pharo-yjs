@@ -104,8 +104,9 @@ A connection that asks for too much is closed, and the others go on. So is one
 that is too slow to read what it gets, and one that says nothing any more.
 
 One connection more than `maximumConnections` gets the answer 503. The next one is
-served again when somebody has left. The server makes the room that so many
-connections need in the virtual machine, and more when other code takes it.
+served again when somebody has left. The server tells `whenErrorDo:` how many it
+refused, once every few seconds. It makes the room that so many connections need in
+the virtual machine, and more when other code takes it.
 
 Each connection is an open file for the system, and each document in a folder may
 be one more. Many systems allow a program only 1 024 of them, or 256. Raise that
@@ -118,6 +119,10 @@ memory of the server, and when that is more than four messages of the maximum
 size, the connection is closed. The others get their messages meanwhile. A client
 that falls asleep or loses its network without a word is asked after a while
 whether it is there. When it does not answer, its connection ends too.
+
+Such a client often comes back before that, with a new connection, and then has two
+of them for a while. So when all places are taken, a connection that was asked and
+did not answer within two seconds gives its place to the one that comes.
 
 There is no TLS and no list of users. Before other computers can connect, put a
 proxy with TLS before the server, and use `accept:`.

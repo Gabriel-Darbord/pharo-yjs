@@ -41,7 +41,8 @@ Class {
 		'mutex',
 		'httpServer',
 		'ticker',
-		'maximumConnections'
+		'maximumConnections',
+		'webSockets'
 	],
 	#category : 'Yjs-WebSocket-Server',
 	#package : 'Yjs-WebSocket',
@@ -160,6 +161,7 @@ YServer >> initialize [
 	errorBlock := [ :error | error traceCr ].
 	pages := ZnValueDelegate with: [ :request | ZnResponse ok: (ZnEntity text: 'This is a server for the documents of Yjs.') ].
 	rooms := Dictionary new.
+	webSockets := IdentitySet new.
 	mutex := Mutex new
 ]
 
@@ -269,6 +271,13 @@ YServer >> pages: aDelegate [
 	pages := aDelegate
 ]
 
+{ #category : 'constants' }
+YServer >> patienceWithSilence [
+	"Answer how many milliseconds a connection has to say that it is still there, before it may lose its place to another one."
+
+	^ 2000
+]
+
 { #category : 'accessing' }
 YServer >> port [
 	"Answer the port at which I listen."
@@ -286,7 +295,8 @@ YServer >> port: anInteger [
 YServer >> refresh [
 	"Who says nothing any more is gone."
 
-	self roomsDo: [ :each | each refresh ]
+	self roomsDo: [ :each | each refresh ].
+	httpServer ifNotNil: [ :listener | listener noteRefused ]
 ]
 
 { #category : 'documents' }
@@ -317,6 +327,14 @@ YServer >> roomsDo: aBlock [
 YServer >> serve: aRequest on: aWebSocket [
 	"Talk with one client until it goes. This runs in a process of the connection."
 
+	mutex critical: [ webSockets add: aWebSocket ].
+	[ self serveAllowed: aRequest on: aWebSocket ] ensure: [ mutex critical: [ webSockets remove: aWebSocket ifAbsent: [ ] ] ]
+]
+
+{ #category : 'serving' }
+YServer >> serveAllowed: aRequest on: aWebSocket [
+	"Send the client away when it may not have the document."
+
 	| name |
 	aWebSocket maximumMessageSize: maximumMessageSize.
 	name := aRequest uri path ifNil: [ '' ].
@@ -341,6 +359,16 @@ YServer >> serveRoomNamed: aString on: aWebSocket [
 			serve: aWebSocket ] ensure: [
 			mutex critical: [ room exit ].
 			self closeIfUnused: room ]
+]
+
+{ #category : 'private' }
+YServer >> silentWebSocket [
+	"Answer the connection that has not said for the longest time that it is still there, or nil when all have."
+
+	^ mutex critical: [
+			  | silent |
+			  silent := webSockets select: [ :each | each silence > self patienceWithSilence ].
+			  silent ifEmpty: [ nil ] ifNotEmpty: [ silent detectMax: [ :each | each silence ] ] ]
 ]
 
 { #category : 'running' }

@@ -50,7 +50,8 @@ const random = () => {
 const below = number => Math.floor(random() * number)
 const between = (least, most) => least + random() * (most - least)
 
-const tally = {}
+// `refused` is about a server that says it has no place, and `not connected` about a system that lets nobody wait any more.
+const tally = { refused: 0 }
 const count = what => { tally[what] = (tally[what] ?? 0) + 1 }
 const arrivals = []
 const openings = []
@@ -85,6 +86,7 @@ class Person {
     this.provider = new WebsocketProvider(url, this.room.name, this.doc, { WebSocketPolyfill: Line, disableBc: true, connect: false })
     this.provider.on('status', ({ status }) => { if (status === 'connecting') this.since = performance.now() })
     this.provider.on('sync', isSynced => { if (isSynced) openings.push(performance.now() - this.since) })
+    this.provider.on('connection-error', ({ message }) => count(message.endsWith(': 503') ? 'refused' : 'not connected'))
     this.provider.on('connection-close', event => { if (event !== null) count(`closed with ${event.code}`) })
     this.provider.on('closed', ({ code, reason }) => { throw new Error(`The server refuses a client: ${code} ${reason}`) })
     this.provider.awareness.setLocalStateField('user', { name: `Person ${this.doc.clientID}`, color: '#30bced' })
