@@ -17,6 +17,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { createInterface } from 'node:readline'
 import { setTimeout as wait } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
@@ -256,23 +257,31 @@ const spread = numbers => {
   return { count: sorted.length, median: at(0.5), p99: at(0.99), greatest: at(1) }
 }
 
-/** One new copy of each document, after all have left. */
-const readAll = async rooms => {
+/**
+ * Whether one new copy of each document, after all have left, has all that they had. A server may tell a copy
+ * that it is in sync before it has read the document from the disk, so the rest has some time to come.
+ */
+const isAllRead = async (rooms, contents) => {
   const readers = rooms.map(room => {
     const doc = new Y.Doc()
     doc.getText('text')
-    return { room, doc, provider: new WebsocketProvider(url, room.name, doc, { WebSocketPolyfill: Line, disableBc: true }) }
+    return { doc, provider: new WebsocketProvider(url, room.name, doc, { WebSocketPolyfill: Line, disableBc: true }) }
   })
   await until('new copies are there', () => readers.every(each => each.provider.synced))
-  const contents = readers.map(each => contentOf(each.doc))
+  let missing = readers.map((each, index) => [each.doc, contents[index]])
+  for (let end = Date.now() + patience * 1000; Date.now() < end;) {
+    missing = missing.filter(([doc, content]) => content !== undefined && contentOf(doc) !== content)
+    if (missing.length === 0) break
+    await wait(500)
+  }
   readers.forEach(each => { each.provider.destroy(); each.doc.destroy() })
-  return contents
+  return missing.length === 0
 }
 
 const run = async () => {
   const rooms = Array.from({ length: documents }, (_each, index) => new Room(`crowd-${index + 1}`))
   await counts() // It fails at once where no server is.
-  await readAll(rooms) // What a server makes once and keeps is there now.
+  await isAllRead(rooms, []) // What a server makes once and keeps is there now.
   const before = await countsAtRest()
   const started = usage(before.pid)
   let peak = started.resident
@@ -285,7 +294,10 @@ const run = async () => {
   const opened = usage(before.pid)
   openings.length = 0
   people.forEach(each => each.live())
+  const stops = monitorEventLoopDelay({ resolution: 1 })
+  stops.enable()
   await wait(seconds * 1000)
+  stops.disable()
   const typed = usage(before.pid)
   people.forEach(each => each.rest())
   const rested = performance.now()
@@ -296,7 +308,7 @@ const run = async () => {
   people.forEach(each => each.discard())
   lost.forEach((_timer, line) => line.end())
   await countsAtRest(before)
-  const read = await readAll(rooms)
+  const isKept = await isAllRead(rooms, contents)
   const after = await countsAtRest(before)
   clearInterval(watch)
   return {
@@ -304,9 +316,11 @@ const run = async () => {
     documents,
     seconds,
     happened: tally,
-    isKept: contents.every((each, index) => each === read[index]),
+    isKept,
     isBack: isBackAt(before, after),
     milliseconds: { allConnected: Math.round(connected), change: spread(arrivals), open: spread(openings), allEqual: Math.round(settled) },
+    // This program has all the copies in one process, and stops too. What the server is not to blame for:
+    ownStops: { median: rounded(stops.percentile(50) / 1e6 - 1), p99: rounded(stops.percentile(99) / 1e6 - 1), greatest: rounded(stops.max / 1e6 - 1) },
     processor: rounded((typed.processor - opened.processor) / seconds * 100),
     before,
     crowded,

@@ -126,6 +126,23 @@ YWebSocketTest >> testParts [
 ]
 
 { #category : 'tests' }
+YWebSocketTest >> testReaderHearsWhileTheNetworkIsFull [
+	"The reader rests, and then the network takes nothing more from the same socket. On Linux the virtual machine then waits for space alone."
+
+	| pair stream arrived |
+	pair := self connectedPair.
+	stream := pair first instVarNamed: #stream.
+	arrived := Semaphore new.
+	[
+		[ pair first runWith: [ :bytes | arrived signal ] ] fork.
+		pair last sendBytes: #[ 1 ].
+		self deny: (arrived waitTimeoutSeconds: 5).
+		[ (stream sendAtOnce: (ByteArray new: 100000)) = 0 ] whileFalse.
+		pair last sendBytes: #[ 2 ].
+		self deny: (arrived waitTimeoutSeconds: 5) ] ensure: [ pair do: [ :each | each break ] ]
+]
+
+{ #category : 'tests' }
 YWebSocketTest >> testSilentEndIsAskedAndLeft [
 	"The other end is there but does not answer. It is asked once, and then the connection ends."
 

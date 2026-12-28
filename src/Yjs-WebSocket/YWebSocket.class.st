@@ -122,8 +122,9 @@ YWebSocket >> handleControlFrame: aFrame [
 
 { #category : 'reading' }
 YWebSocket >> hasNothingToRead [
+	"Look for data first: this also finds out that the other end is gone."
 
-	^ [ isEnding not and: [ stream isConnected and: [ stream isDataAvailable not ] ] ]
+	^ [ isEnding not and: [ stream isDataAvailable not and: [ stream isConnected ] ] ]
 		  on: NetworkError , PrimitiveFailed
 		  do: [ :error | false ]
 ]
@@ -301,8 +302,8 @@ YWebSocket >> refuseWith: anInteger reason: aString [
 YWebSocket >> rest [
 	"Wait for the next message, or the end. nextMessage waits too, but many methods deep, and what they hold gets old before it goes on. A server with a thousand connections then has to look through all its memory every few seconds to be rid of it."
 
-	[ self hasNothingToRead ] whileTrue: [
-		(stream socket isSilentFor: stream timeout) ifTrue: [ self askWhetherAlive ifFalse: [ ^ self break ] ] ]
+	self hasNothingToRead ifFalse: [ ^ self ].
+	[ stream socket isSilentFor: stream timeout ] whileTrue: [ self askWhetherAlive ifFalse: [ ^ self break ] ]
 ]
 
 { #category : 'protocol' }

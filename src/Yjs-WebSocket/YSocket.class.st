@@ -46,9 +46,8 @@ YSocket class >> semaphoresOfOne [
 
 { #category : 'receiving' }
 YSocket >> isSilentFor: aNumber [
-	"Wait until something happens. Answer whether nothing did for so many seconds."
+	"Wait until something happens, after dataAvailable said that there is nothing to read: only then the virtual machine tells of it. Answer whether nothing happened for so many seconds."
 
-	self dataAvailable ifTrue: [ ^ false ].
 	readSemaphore ifNil: [ ^ false ].
 	^ readSemaphore waitTimeoutMilliseconds: (aNumber * 1000) truncated
 ]
@@ -62,14 +61,17 @@ YSocket >> retryDelayAfter: anInteger [
 
 { #category : 'sending' }
 YSocket >> sendAtOnce: aByteArray [
-	"Answer how many of the bytes the network took. I do not wait for it. None go out when the connection is over."
+	"Answer how many of the bytes the network took. I do not wait for it. None go out when the connection is over. When the network is full, the virtual machine waits for space, and on Linux it may forget the reader then. So the reader has to look again."
 
+	| sent |
 	self isConnected ifFalse: [ ^ 0 ].
-	^ self
-		  primSocket: socketHandle
-		  sendData: aByteArray
-		  startIndex: 1
-		  count: aByteArray size
+	sent := self
+		        primSocket: socketHandle
+		        sendData: aByteArray
+		        startIndex: 1
+		        count: aByteArray size.
+	sent = 0 ifTrue: [ readSemaphore signal ].
+	^ sent
 ]
 
 { #category : 'sending' }
