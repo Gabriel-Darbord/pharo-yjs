@@ -43,6 +43,32 @@ YPeer class >> awarenessQuery [
 	^ 3
 ]
 
+{ #category : 'messages' }
+YPeer class >> message: anInteger with: aBlock [
+	"Answer the bytes of a message of this kind. aBlock writes the rest of it."
+
+	^ YWriter streamContents: [ :writer |
+			  writer writeUint: anInteger.
+			  aBlock value: writer ]
+]
+
+{ #category : 'messages' }
+YPeer class >> messageWithStates: aByteArray [
+	"Answer the message that tells who is here. The same bytes may go to many."
+
+	^ self message: self awareness with: [ :writer | writer writeBytes: aByteArray ]
+]
+
+{ #category : 'messages' }
+YPeer class >> messageWithUpdate: aByteArray [
+	"Answer the message that tells a change. The same bytes may go to many."
+
+	^ self message: self sync with: [ :writer |
+			  writer
+				  writeUint: 2;
+				  writeBytes: aByteArray ]
+]
+
 { #category : 'instance creation' }
 YPeer class >> on: aDocument [
 
@@ -189,9 +215,7 @@ YPeer >> send: aByteArray [
 YPeer >> send: anInteger with: aBlock [
 	"Send a message of this kind. aBlock writes the rest of it."
 
-	self send: (YWriter streamContents: [ :writer |
-				 writer writeUint: anInteger.
-				 aBlock value: writer ])
+	self send: (self class message: anInteger with: aBlock)
 ]
 
 { #category : 'sending' }
@@ -227,16 +251,13 @@ YPeer >> sendStatesOf: aCollection [
 	"Send who these clients are. Those who are gone are told as gone."
 
 	awareness ifNil: [ ^ self ].
-	self send: self class awareness with: [ :writer | writer writeBytes: (awareness updateFor: aCollection) ]
+	self send: (self class messageWithStates: (awareness updateFor: aCollection))
 ]
 
 { #category : 'sending' }
 YPeer >> sendUpdate: aByteArray [
 
-	self send: self class sync with: [ :writer |
-			writer
-				writeUint: 2;
-				writeBytes: aByteArray ]
+	self send: (self class messageWithUpdate: aByteArray)
 ]
 
 { #category : 'sending' }

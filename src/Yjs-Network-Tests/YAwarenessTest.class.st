@@ -151,6 +151,26 @@ YAwarenessTest >> testRefreshTellsMyStateAgain [
 ]
 
 { #category : 'tests' }
+YAwarenessTest >> testStateThatComesBackIsNoNews [
+	"The clients of y-websocket send back what they get. An old state is not even read, so a wrong one harms nobody."
+
+	| one two told |
+	one := self awarenessOf: 1.
+	two := self awarenessOf: 2.
+	one localStateAt: 'x' put: 1.
+	two applyUpdate: one asUpdate.
+	told := 0.
+	two whenUpdatedDo: [ :event | told := told + 1 ].
+	two applyUpdate: one asUpdate.
+	two applyUpdate: #[ 1 1 1 1 123 ].
+	self assert: told equals: 0.
+	self assert: two clients size equals: 2.
+	two applyUpdate: #[ 1 1 1 6 32 110 117 108 108 32 ].
+	self assert: told equals: 1.
+	self assert: (two stateOf: 1) isNil
+]
+
+{ #category : 'tests' }
 YAwarenessTest >> testTimeout [
 
 	| one two gone |

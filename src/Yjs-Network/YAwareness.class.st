@@ -54,19 +54,18 @@ YAwareness >> applyUpdate: aByteArray origin: anObject [
 
 	A client that was gone and comes back is `added`. In y-protocols it is `updated`, so that its server does not notice whose it is."
 
-	| told added updated changed removed |
-	told := self statesIn: aByteArray.
+	| added updated changed removed |
 	added := OrderedCollection new.
 	updated := OrderedCollection new.
 	changed := OrderedCollection new.
 	removed := OrderedCollection new.
 	document critical: [
-			told do: [ :each |
+			(self newsIn: aByteArray) do: [ :each |
 					| client state previous |
 					client := each first.
 					state := each last.
 					previous := self stateOf: client.
-					(self isNews: each) ifTrue: [
+					(self isNews: client clock: each second isGone: state isNil) ifTrue: [
 							(state isNil and: [ client = clientId and: [ previous isNotNil ] ])
 								ifTrue: [ "Somebody says that I am gone. I am not, and a newer clock says so."
 								self note: previous of: client clock: each second + 1 ]
@@ -164,15 +163,14 @@ YAwareness >> is: aValue sameAs: anotherValue [
 ]
 
 { #category : 'private' }
-YAwareness >> isNews: anArray [
-	"Answer whether this client, clock and state are newer than what I know. When somebody notices that a client is gone, they say so under the same clock."
+YAwareness >> isNews: anInteger clock: aClock isGone: aBoolean [
+	"Answer whether this clock of a client is newer than what I know. When somebody notices that a client is gone, they say so under the same clock."
 
-	| client known |
-	client := anArray first.
-	known := clocks at: client ifAbsent: [
+	| known |
+	known := clocks at: anInteger ifAbsent: [
 			         clocks size >= maximumStates ifTrue: [ YLimitError signal: 'There are too many clients' ].
 			         0 ].
-	^ known < anArray second or: [ known = anArray second and: [ anArray last isNil and: [ states includesKey: client ] ] ]
+	^ known < aClock or: [ aBoolean and: [ known = aClock and: [ states includesKey: anInteger ] ] ]
 ]
 
 { #category : 'changing' }
@@ -228,6 +226,26 @@ YAwareness >> maximumStates [
 YAwareness >> maximumStates: anInteger [
 
 	maximumStates := anInteger
+]
+
+{ #category : 'private' }
+YAwareness >> newsIn: aByteArray [
+	"Answer for each state that is news its client, its clock and its value. The others are not read further: every client of y-websocket sends each state back that it gets, so a server hears most of them many times."
+
+	| reader news |
+	reader := YReader on: aByteArray.
+	news := OrderedCollection new.
+	reader readUint timesRepeat: [
+			| client stateClock text |
+			client := reader readUint.
+			stateClock := reader readUint.
+			text := reader readString.
+			(self isNews: client clock: stateClock isGone: text trimBoth = 'null') ifTrue: [
+					news add: {
+							client.
+							stateClock.
+							(YJsonReader valueFrom: text) } ] ].
+	^ news
 ]
 
 { #category : 'private' }
@@ -305,21 +323,6 @@ YAwareness >> states [
 	"Answer a copy of all states, by the number of their client."
 
 	^ document critical: [ states copy ]
-]
-
-{ #category : 'private' }
-YAwareness >> statesIn: aByteArray [
-	"Answer for each state its client, its clock and its value."
-
-	| reader told |
-	reader := YReader on: aByteArray.
-	told := OrderedCollection new.
-	reader readUint timesRepeat: [
-			told add: {
-					reader readUint.
-					reader readUint.
-					(YJsonReader valueFrom: reader readString) } ].
-	^ told
 ]
 
 { #category : 'events' }

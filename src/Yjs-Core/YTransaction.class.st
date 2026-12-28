@@ -170,7 +170,7 @@ YTransaction >> end [
 
 	[
 		deleteSet compact.
-		afterState := self store stateVector.
+		afterState := self store sharedStateVector.
 		self tellAll: self tellings readStream ] ensure: [
 			self
 				tidyUp;
@@ -368,7 +368,7 @@ YTransaction >> setDocument: aDocument origin: anObject isLocal: aBoolean [
 	origin := anObject.
 	isLocal := aBoolean.
 	deleteSet := YDeleteSet new.
-	beforeState := aDocument store stateVector.
+	beforeState := aDocument store sharedStateVector.
 	changes := OrderedIdentityDictionary new.
 	parentChanges := OrderedIdentityDictionary new.
 	itemsToMerge := OrderedCollection new.

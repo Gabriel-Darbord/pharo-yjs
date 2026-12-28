@@ -89,30 +89,37 @@ Everything runs in one image, and each number is the median of several runs:
 
 | | Our own | pharo-websocket |
 | --- | ---: | ---: |
-| a small change reaches ten other clients | 0.34 ms | 0.49 ms |
-| 200 open connections, both ends, nothing said yet | 8.0 MB | 9.1 MB |
-| the same, after 2 000 letters from each side | 10.9 MB | 13.1 MB |
-| open a text of 4 MB in one piece | 1 569 ms | 839 ms |
-| open a list of 4 MB in many pieces | 2 500 ms | 1 066 ms |
-| open 4 MB that cannot be compressed | 2 203 ms | 923 ms |
-| load the group `Network`, with nothing in the cache | 3.2 s | 1.7 s |
+| a small change reaches ten other clients | 0.33 ms | 0.49 ms |
+| 200 open connections, both ends, nothing said yet | 6.7 MB | 9.1 MB |
+| the same, after 2 000 letters from each side | 9.8 MB | 13.1 MB |
+| open a text of 4 MB in one piece | 340 ms | 839 ms |
+| open a list of 4 MB in many pieces | 420 ms | 1 066 ms |
+| open 4 MB that cannot be compressed | 330 ms | 923 ms |
+| load the group `Network`, with nothing in the cache | 3.4 s | 1.7 s |
 
 Measured with Pharo 14 on an Apple M5 Max. pharo-websocket also needs 5 MB once,
 for the engines that compress. All connections share them, so they are not in the
 table.
 
+We measured our own again after the server learned to serve a thousand clients.
+The numbers of pharo-websocket are from before, when our own needed 0.34 ms for the
+small change. The older version, measured again in the same way on the same day,
+needs 0.33 ms too. In 45 rounds of each, taken in turn, the new one was 3 % slower:
+0.338 ms, and 0.328 ms before. With eleven clients of `y-websocket` outside of the
+image, it was 3 % faster: 0.174 ms, and 0.179 ms before.
+
 We keep our own, for these reasons:
 
 - Small changes are what the server sends most, and they take more than a third
   longer. Both set the same number of timers. But pharo-websocket starts a process
-  for nearly every message that it sends, and our own keeps one for each
-  connection.
+  for nearly every message that it sends. Our own sends in the process that has
+  something to say, and starts one only when the network is full.
 - A connection needs more memory. Without compression the 200 connections need
   11.4 MB after the 2 000 letters, which is still more.
-- A large document opens faster for one reason only. When the network is full,
-  `YSocket` waits 20 ms before it tries again, and pharo-websocket waits 5 ms.
-  With 2 ms in `YSocket`, the three documents open in 440, 570 and 394 ms. So
-  the other library is not needed for that.
+- A large document opens more slowly. When the network is full, both wait before
+  they try again. pharo-websocket waits 5 ms each time. `YSocket` begins with 1 ms
+  and waits longer while nothing goes out, up to 20 ms. So a fast reader gets the
+  document at once, and one that sleeps costs little.
 - Little code goes away. Counted in lines of methods, it is about 200 here, and
   1 000 in the package of Zinc. pharo-websocket brings 3 800.
 
@@ -120,13 +127,63 @@ Loading is faster with pharo-websocket, because Metacello brings the whole
 repository of Zinc for that one package. This happens once for each image, and
 does not outweigh the rest.
 
-To measure our own again, load the group `Judge`. The first line makes room for
-200 connections in the virtual machine:
+To measure our own again, load the group `Judge`:
 
 ```st
-Smalltalk vm maxExternalSemaphoresSilently: 8192.
 YNetworkMeasure new measure
 ```
+
+## A crowd for an hour
+
+[The crowd](checks.md#the-judge) is 1 000 clients of the unmodified `y-websocket`
+on 100 documents, for one hour. Each person types every two seconds. In this hour
+they left about 11 600 times, lost their connection 11 600 times, and fell asleep
+6 650 times. Both servers kept their documents in a folder.
+
+In the end all copies of each document were equal, also a new one that was read
+when everybody had left. `YServer` refused nobody, and had no error to tell.
+
+| | `YServer` | `@y/websocket-server` 0.1.1 |
+| --- | ---: | ---: |
+| all 1 000 are connected | 2.0 s | 0.5 s |
+| a change reaches another client, median | 0.7 ms | 0.7 ms |
+| the same, 99 of 100 are faster than | 174 ms | 171 ms |
+| the same, the slowest | 1.0 s | 1.2 s |
+| a document is open, median | 3.1 ms | 2.6 ms |
+| the same, 99 of 100 are faster than | 472 ms | 539 ms |
+| all copies are equal, after the last letter | 2.6 s | 2.7 s |
+| of one processor | 29 % | 24 % |
+
+What each server held:
+
+| | `YServer` | `@y/websocket-server` 0.1.1 |
+| --- | ---: | ---: |
+| memory before | 70.0 MB | 15.6 MB |
+| memory with the crowd | 523.9 MB | 574.0 MB |
+| memory after all have left | 70.1 MB | 15.5 MB |
+| the most that the system gave it | 865 MB | 1 006 MB |
+| sockets before, with the crowd, after | 4, 1 027, 4 | 1, 1 040, 1 |
+| processes, or timers in Node | 17, 1 040, 17 | 0, 1 139, 0 |
+
+Measured with Pharo 14 and Node 24.24.0 on an Apple M5 Max, both servers at the
+same time. The image of Pharo itself needs the 70 MB.
+
+- **The long times** are not those of the servers alone. All 1 000 clients of a
+  server are in one program, which stops for more than a second itself. In a
+  crowd of some seconds, while the documents are small, 99 of 100 changes need
+  less than 10 ms.
+- **The image collects its garbage** in about a quarter of a second when it holds
+  this much, and everybody waits meanwhile. In this hour it needed 30 seconds in
+  all for that.
+- **When all come at the same moment,** the system lets only some of them wait at
+  the door. It turns the others away before the server sees them, and `y-websocket`
+  tries again by itself.
+- **On Linux** the server needs more of the processor: between 90 and 100 % of one
+  with 1 000 clients, on the computers of GitHub, where the server in Node needs
+  between 25 and 45 %. The virtual machine tells the system about every open socket
+  again each time it waits. Half of the changes still arrive in about 3 ms.
+
+[Checks](checks.md#the-judge) says how to send the crowd again.
 
 ## What costs time
 

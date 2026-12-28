@@ -5,9 +5,11 @@
 // It prints the port. Each line that it receives is a list of commands in JSON, and each line that it
 // answers the list of their results. A command that fails answers {"error": ...}.
 
+import { execFile } from 'node:child_process'
 import { registerHooks } from 'node:module'
 import { once } from 'node:events'
 import net from 'node:net'
+import { join } from 'node:path'
 import * as Y from 'yjs'
 import { WebSocketServer } from 'ws'
 import { Copy, bytes } from './copy.mjs'
@@ -31,6 +33,15 @@ if (sorted.join() !== '2,1,0') {
 
 const base64 = array => Buffer.from(array).toString('base64')
 
+/** A crowd in a process of its own, see crowd.mjs. What it found is printed here too, so that a reader of the log has the numbers. */
+const crowd = (_session, { url, clients, documents, seconds }) => new Promise((resolve, reject) => {
+  const options = Object.entries({ url, clients, documents, seconds }).flatMap(([name, value]) => [`--${name}`, String(value)])
+  execFile(process.execPath, [join(import.meta.dirname, 'crowd.mjs'), ...options], (_error, output, errors) => {
+    console.log(output, errors)
+    try { resolve(JSON.parse(output)) } catch { reject(new Error(`The crowd ended without a result: ${errors}`)) }
+  })
+})
+
 const commands = {
   reset: (session, { copies }) => { session.copies.forEach(each => each.leave()); session.copies = copies.map(each => new Copy(each)); return true },
   add: (session, { copy }) => session.copies.push(new Copy(copy)),
@@ -48,6 +59,7 @@ const commands = {
     return session.server.address().port
   },
   stopServing: session => { session.server?.clients.forEach(each => each.terminate()); session.server?.close(); return true },
+  crowd,
   versions: () => ({ node: process.version, yjs: '13.6.33' })
 }
 

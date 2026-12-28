@@ -20,4 +20,15 @@
 - A notepad: one text in a window of Pharo and in a web page.
 - A comparison with the unmodified Yjs in Node, with random programs, long
   sessions over the network and recordings of real typing.
+- The server serves as many clients as `maximumConnections` says, refuses one more,
+  and goes on when the system has no place for a connection. When all places are
+  taken, a client that fell asleep gives its place to one that comes, and the
+  server tells how many it refused.
+- With a thousand clients, the server needs a third less of the processor, and
+  hardly ever stops for a moment. A test sends it such a crowd, and sends the same
+  one to the server of `@y/websocket-server`.
+- Large documents open three to five times as fast over the network.
+- A connection no longer keeps buffers as large as the largest document that went
+  through it. With a thousand clients and large documents, the server needs half the
+  memory.
 - A measure of what the network costs, in time and in memory.

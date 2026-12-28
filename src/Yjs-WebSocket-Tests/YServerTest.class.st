@@ -68,6 +68,19 @@ YServerTest >> statusOf: aDictionary at: aString [
 	^ http response code
 ]
 
+{ #category : 'tests - limits' }
+YServerTest >> takePlacesIn: aCollection [
+	"Take all places for semaphores that the virtual machine has now, as other code with sockets or files may do."
+
+	| semaphore |
+	[
+	(Smalltalk externalObjects includes: nil) not and: [ Smalltalk externalObjects size + 20 > Smalltalk vm maxExternalSemaphores ] ]
+		whileFalse: [
+				semaphore := Semaphore new.
+				aCollection add: semaphore.
+				Smalltalk registerExternalObject: semaphore ]
+]
+
 { #category : 'running' }
 YServerTest >> tearDown [
 
@@ -287,6 +300,21 @@ YServerTest >> testEmptyDocumentIsNotKept [
 	self waitUntil: [ server names isEmpty ]
 ]
 
+{ #category : 'tests - limits' }
+YServerTest >> testErrorBlockThatFails [
+
+	| socket |
+	server whenErrorDo: [ :error |
+			errors add: error.
+			self error: 'This block fails' ].
+	socket := self webSocketFor: 'notes'.
+	socket sendBytes: #[ 0 2 5 1 ].
+	socket runWith: [ :bytes |  ].
+	self assert: socket closeCode equals: 4400.
+	self assert: errors size equals: 1.
+	self clientFor: 'notes'
+]
+
 { #category : 'tests - documents' }
 YServerTest >> testFolder [
 
@@ -382,6 +410,41 @@ YServerTest >> testLateClientGetsAll [
 	self waitUntil: [ (self textOf: there) string = 'Hello' ]
 ]
 
+{ #category : 'tests - limits' }
+YServerTest >> testManyConnections [
+	"A new virtual machine has places for the semaphores of 85 sockets, and here each connection has two."
+
+	| sockets |
+	sockets := (1 to: 150) collect: [ :index | self webSocketFor: 'notes' ].
+	self waitUntil: [ (self roomNamed: 'notes') connections size = 150 ].
+	sockets do: [ :each | each break ].
+	self waitUntil: [ server names isEmpty ].
+	(self textOf: (self clientFor: 'notes')) add: 'Hello'.
+	self waitUntil: [ ((server documentNamed: 'notes') getText: 'text') string = 'Hello' ].
+	self assertEmpty: errors
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testMoreConnectionsThanAllowed [
+	"One more is refused, and the next one is served again when somebody has left."
+
+	| sockets |
+	server
+		maximumConnections: 3;
+		start.
+	sockets := (1 to: 3) collect: [ :index | self webSocketFor: 'notes' ].
+	3 timesRepeat: [ self should: [ self webSocketFor: 'notes' ] raise: NetworkError , ZnWebSocketFailed ].
+	sockets first break.
+	self waitUntil: [
+			[
+				sockets at: 1 put: (self webSocketFor: 'notes').
+				true ]
+				on: NetworkError , ZnWebSocketFailed
+				do: [ false ] ].
+	self should: [ self webSocketFor: 'notes' ] raise: NetworkError , ZnWebSocketFailed.
+	sockets do: [ :each | each break ]
+]
+
 { #category : 'tests - documents' }
 YServerTest >> testNames [
 
@@ -444,6 +507,25 @@ YServerTest >> testPages [
 	self assert: (self statusOf: Dictionary new at: '/') equals: 404
 ]
 
+{ #category : 'tests - limits' }
+YServerTest >> testPlacesTakenByOtherCode [
+	"The other end has its places before, so that only the server can make room. The table of the virtual machine gets twice as large then, and never smaller, so an image does not do this over and over."
+
+	| socket taken |
+	(Smalltalk vm maxExternalSemaphores ifNil: [ SmallInteger maxVal ]) > 10000 ifTrue: [ ^ self skip: 'The table is large already' ].
+	socket := Socket newTCP.
+	taken := OrderedCollection new.
+	[
+		self takePlacesIn: taken.
+		socket connectTo: #[ 127 0 0 1 ] port: server port.
+		socket waitForConnectionFor: 5.
+		socket sendData: (String crlf join: #( 'GET / HTTP/1.1' 'Connection: close' '' '' )).
+		self assert: ((socket receiveDataTimeout: 5) beginsWith: 'HTTP/1.1 200') ] ensure: [
+			taken do: [ :each | Smalltalk unregisterExternalObject: each ].
+			socket destroy ].
+	self assertEmpty: errors
+]
+
 { #category : 'tests - documents' }
 YServerTest >> testPortInUse [
 
@@ -469,6 +551,24 @@ YServerTest >> testRefusedClient [
 	client
 		connect;
 		waitUntilSynced
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testRefusedConnectionsAreTold [
+	"Once for all of them, as each comes again soon."
+
+	| sockets |
+	server
+		maximumConnections: 1;
+		start.
+	sockets := { (self webSocketFor: 'notes') }.
+	3 timesRepeat: [ self should: [ self webSocketFor: 'notes' ] raise: NetworkError , ZnWebSocketFailed ].
+	server refresh.
+	self assert: errors size equals: 1.
+	self assert: (errors first messageText includesSubstring: '3').
+	server refresh.
+	self assert: errors size equals: 1.
+	sockets do: [ :each | each break ]
 ]
 
 { #category : 'tests - several processes' }
@@ -539,6 +639,30 @@ YServerTest >> testServerThatStartsAgain [
 ]
 
 { #category : 'tests - limits' }
+YServerTest >> testSilentConnectionGivesItsPlace [
+	"The computer of a client sleeps, and the client comes again before the server gives up the old connection."
+
+	| sockets silent |
+	server
+		maximumConnections: 2;
+		start.
+	sockets := OrderedCollection new.
+	sockets add: (self webSocketFor: 'notes').
+	self waitUntil: [ (self roomNamed: 'notes') connections size = 1 ].
+	silent := (self roomNamed: 'notes') connections first.
+	sockets add: (self webSocketFor: 'notes').
+	self waitUntil: [ (self roomNamed: 'notes') connections size = 2 ].
+	(silent instVarNamed: #webSocket) askWhetherAlive.
+	self should: [ self webSocketFor: 'notes' ] raise: NetworkError , ZnWebSocketFailed.
+	(server patienceWithSilence + 100) milliSeconds wait.
+	sockets add: (self webSocketFor: 'notes').
+	self waitUntil: [ (self roomNamed: 'notes') connections size = 2 ].
+	self deny: ((self roomNamed: 'notes') connections includes: silent).
+	self should: [ self webSocketFor: 'notes' ] raise: NetworkError , ZnWebSocketFailed.
+	sockets do: [ :each | each break ]
+]
+
+{ #category : 'tests - limits' }
 YServerTest >> testSlowClientIsSentAway [
 	"Who does not read is not waited for."
 
@@ -555,6 +679,22 @@ YServerTest >> testSlowClientIsSentAway [
 	socket break
 ]
 
+{ #category : 'tests - limits' }
+YServerTest >> testSocketThatListensIsLost [
+	"The virtual machine closes it when the system has no file for the next connection. Those who are connected stay, and others can come again."
+
+	| client port |
+	client := self clientFor: 'notes'.
+	port := server port.
+	(server instVarNamed: #httpServer) serverSocket destroy.
+	self waitUntil: [
+			[ (self statusOf: Dictionary new at: '/') = 200 ]
+				on: NetworkError
+				do: [ false ] ].
+	self assert: server port equals: port.
+	self assert: client isConnected
+]
+
 { #category : 'tests - awareness' }
 YServerTest >> testStateGoesWithTheLastConnection [
 	"A client that connects again may be there before the server knows that the first connection is over."
@@ -565,8 +705,8 @@ YServerTest >> testStateGoesWithTheLastConnection [
 	state := YAwareness on: (YDocument new
 			          clientId: 5;
 			          yourself).
-	first := room addConnectionOn: YWebSocket new.
-	second := room addConnectionOn: YWebSocket new.
+	first := room addConnectionOn: (YConnectionInMemory webSocketOn: #[  ]).
+	second := room addConnectionOn: (YConnectionInMemory webSocketOn: #[  ]).
 	{
 		first.
 		second } do: [ :each |
@@ -599,6 +739,22 @@ YServerTest >> testStopInATransaction [
 	self waitUntil: [ isStopped ].
 	self assertEmpty: server names.
 	self waitUntil: [ (early isConnected or: [ late isConnected ]) not ]
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> testStopWithoutASocket [
+	"The port is taken by somebody else when the server wants it back. A server that is stopped then does not take it later."
+
+	| port listener other |
+	port := server port.
+	listener := server instVarNamed: #httpServer.
+	listener serverSocket destroy.
+	other := ZnNetworkingUtils serverSocketOn: port interface: YServer thisComputer.
+	[ self waitUntil: [ listener serverSocket isNil ] ] ensure: [
+			server stop.
+			other destroy ].
+	1 second wait.
+	(ZnNetworkingUtils serverSocketOn: port interface: YServer thisComputer) destroy
 ]
 
 { #category : 'tests - documents' }
@@ -758,6 +914,12 @@ YServerTest >> waitUntil: aBlock [
 	[ aBlock value ] whileFalse: [
 			DateAndTime now > deadline ifTrue: [ self fail: 'It did not happen in time' ].
 			5 milliSeconds wait ]
+]
+
+{ #category : 'tests - limits' }
+YServerTest >> webSocketFor: aString [
+
+	^ YWebSocket to: (server url asZnUrl addPathSegment: aString) printString
 ]
 
 { #category : 'running' }

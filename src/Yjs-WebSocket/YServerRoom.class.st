@@ -230,14 +230,18 @@ YServerRoom >> setServer: aServer name: aString document: aDocument [
 YServerRoom >> spread: anUpdatedEvent [
 	"Send a change to all who may not know it. A change of the server itself was not counted before."
 
+	| message |
 	(connections includes: anUpdatedEvent origin) ifFalse: [ size := size + (anUpdatedEvent update size * YUpdateGrowth bytesOfPart) ].
-	connections do: [ :each | (anUpdatedEvent isNewFor: each) ifTrue: [ each sendUpdate: anUpdatedEvent update ] ]
+	message := YPeer messageWithUpdate: anUpdatedEvent update.
+	connections do: [ :each | (anUpdatedEvent isNewFor: each) ifTrue: [ each send: message ] ]
 ]
 
 { #category : 'spreading' }
 YServerRoom >> spreadStates: anAwarenessEvent [
 	"Send the states to all. Whoever told one gets it back: y-websocket sees from it that the connection is alive."
 
+	| message |
 	self noteStates: anAwarenessEvent.
-	connections do: [ :each | each sendStatesOf: anAwarenessEvent clients ]
+	message := YPeer messageWithStates: (awareness updateFor: anAwarenessEvent clients).
+	connections do: [ :each | each send: message ]
 ]

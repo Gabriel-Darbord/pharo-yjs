@@ -45,7 +45,7 @@ YStateVector >> = anObject [
 
 	self == anObject ifTrue: [ ^ true ].
 	(self class = anObject class and: [ self size = anObject size ]) ifFalse: [ ^ false ].
-	clocks keysAndValuesDo: [ :client :clock |
+	self clientsAndClocksDo: [ :client :clock |
 		((anObject includesClient: client) and: [ (anObject clockOf: client) = clock ]) ifFalse: [ ^ false ] ].
 	^ true
 ]
@@ -65,8 +65,9 @@ YStateVector >> clients [
 
 { #category : 'enumerating' }
 YStateVector >> clientsAndClocksDo: aBlock [
+	"Every transaction does this a few times. OrderedDictionary>>keysAndValuesDo: would make objects for each client."
 
-	clocks keysAndValuesDo: aBlock
+	clocks keysDo: [ :client | aBlock value: client value: (self clockOf: client) ]
 ]
 
 { #category : 'accessing' }

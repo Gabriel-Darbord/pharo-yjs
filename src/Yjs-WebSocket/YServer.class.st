@@ -19,6 +19,7 @@ server stop.
 - Only this computer can connect, until `address` says otherwise, and a web page only when it comes from this computer, until `origins` says otherwise.
 - `accept:` decides who may have which document.
 - `maximumMessageSize` and `maximumDocumentSize` are in bytes. The second one is for the document after the change, as `asUpdate` writes it. Who goes beyond is sent away with the code 4413.
+- `maximumConnections` is how many may be connected at the same time. One more is refused, and served again when somebody has left.
 - `pages` answers requests that are no WebSocket.
 
 A program may ask me for a document while it holds another one, in a transaction or an observer. So whoever holds my `mutex` never waits for a document: the document comes first, then the mutex.
@@ -39,7 +40,9 @@ Class {
 		'rooms',
 		'mutex',
 		'httpServer',
-		'ticker'
+		'ticker',
+		'maximumConnections',
+		'webSockets'
 	],
 	#category : 'Yjs-WebSocket-Server',
 	#package : 'Yjs-WebSocket',
@@ -151,12 +154,14 @@ YServer >> initialize [
 	super initialize.
 	port := self class defaultPort.
 	address := self class thisComputer.
+	maximumConnections := 1024.
 	maximumMessageSize := 16 * 1024 * 1024.
 	maximumDocumentSize := 64 * 1024 * 1024.
 	acceptBlock := [ :request :name | true ].
 	errorBlock := [ :error | error traceCr ].
 	pages := ZnValueDelegate with: [ :request | ZnResponse ok: (ZnEntity text: 'This is a server for the documents of Yjs.') ].
 	rooms := Dictionary new.
+	webSockets := IdentitySet new.
 	mutex := Mutex new
 ]
 
@@ -183,6 +188,20 @@ YServer >> isRunning [
 YServer >> keepRoomNamed: aString [
 
 	^ (mutex critical: [ (self roomNamed: aString) keep ]) getReady
+]
+
+{ #category : 'accessing' }
+YServer >> maximumConnections [
+	"Answer how many may be connected at the same time."
+
+	^ maximumConnections
+]
+
+{ #category : 'accessing' }
+YServer >> maximumConnections: anInteger [
+	"One more is sent away, and may come again when somebody has left. This counts from the next `start` on. The system has a limit of its own for open files."
+
+	maximumConnections := anInteger
 ]
 
 { #category : 'accessing' }
@@ -218,8 +237,11 @@ YServer >> names [
 
 { #category : 'serving' }
 YServer >> note: anError [
+	"The one who hears of it may fail too, but not end the process that serves the others."
 
-	errorBlock value: anError
+	[ errorBlock value: anError ]
+		on: Error
+		do: [ :error | error traceCr ]
 ]
 
 { #category : 'accessing' }
@@ -249,6 +271,13 @@ YServer >> pages: aDelegate [
 	pages := aDelegate
 ]
 
+{ #category : 'constants' }
+YServer >> patienceWithSilence [
+	"Answer how many milliseconds a connection has to say that it is still there, before it may lose its place to another one."
+
+	^ 2000
+]
+
 { #category : 'accessing' }
 YServer >> port [
 	"Answer the port at which I listen."
@@ -266,7 +295,8 @@ YServer >> port: anInteger [
 YServer >> refresh [
 	"Who says nothing any more is gone."
 
-	self roomsDo: [ :each | each refresh ]
+	self roomsDo: [ :each | each refresh ].
+	httpServer ifNotNil: [ :listener | listener noteRefused ]
 ]
 
 { #category : 'documents' }
@@ -297,6 +327,14 @@ YServer >> roomsDo: aBlock [
 YServer >> serve: aRequest on: aWebSocket [
 	"Talk with one client until it goes. This runs in a process of the connection."
 
+	mutex critical: [ webSockets add: aWebSocket ].
+	[ self serveAllowed: aRequest on: aWebSocket ] ensure: [ mutex critical: [ webSockets remove: aWebSocket ifAbsent: [ ] ] ]
+]
+
+{ #category : 'serving' }
+YServer >> serveAllowed: aRequest on: aWebSocket [
+	"Send the client away when it may not have the document."
+
 	| name |
 	aWebSocket maximumMessageSize: maximumMessageSize.
 	name := aRequest uri path ifNil: [ '' ].
@@ -323,15 +361,26 @@ YServer >> serveRoomNamed: aString on: aWebSocket [
 			self closeIfUnused: room ]
 ]
 
+{ #category : 'private' }
+YServer >> silentWebSocket [
+	"Answer the connection that has not said for the longest time that it is still there, or nil when all have."
+
+	^ mutex critical: [
+			  | silent |
+			  silent := webSockets select: [ :each | each silence > self patienceWithSilence ].
+			  silent ifEmpty: [ nil ] ifNotEmpty: [ silent detectMax: [ :each | each silence ] ] ]
+]
+
 { #category : 'running' }
 YServer >> start [
 
 	self stop.
 	self checkPort.
-	httpServer := ZnServer on: port.
+	YSocket makeRoomFor: maximumConnections + 2.
+	httpServer := YServerListener server: self port: port.
 	httpServer
 		bindingAddress: address;
-		maximumNumberOfConcurrentConnections: 1024;
+		maximumNumberOfConcurrentConnections: maximumConnections;
 		delegate: (YServerDelegate server: self);
 		start.
 	self waitUntilListening.

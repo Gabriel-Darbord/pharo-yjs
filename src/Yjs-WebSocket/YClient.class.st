@@ -224,6 +224,7 @@ YClient >> noteSynced [
 { #category : 'private' }
 YClient >> openWebSocket [
 
+	YSocket makeRoomFor: 1.
 	^ (YWebSocket to: self url config: [ :http |
 				   http
 					   timeout: 10;
