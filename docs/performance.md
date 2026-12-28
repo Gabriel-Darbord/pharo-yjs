@@ -126,6 +126,57 @@ To measure our own again, load the group `Judge`:
 YNetworkMeasure new measure
 ```
 
+## A crowd for an hour
+
+[The crowd](checks.md#the-judge) is 1 000 clients of the unmodified `y-websocket`
+on 100 documents, for one hour. Each person types every two seconds. In this hour
+they left about 11 600 times, lost their connection 11 600 times, and fell asleep
+6 600 times. Both servers kept their documents in a folder.
+
+In the end all copies of each document were equal, also a new one that was read
+when everybody had left. No connection failed at `YServer`.
+
+| | `YServer` | `@y/websocket-server` 0.1.1 |
+| --- | ---: | ---: |
+| all 1 000 are connected | 3.5 s | 0.6 s |
+| a change reaches another client, median | 0.8 ms | 0.7 ms |
+| the same, 99 of 100 are faster than | 190 ms | 161 ms |
+| the same, the slowest | 1.2 s | 1.5 s |
+| a document is open, median | 3.4 ms | 2.7 ms |
+| the same, 99 of 100 are faster than | 488 ms | 571 ms |
+| all copies are equal, after the last letter | 7.8 s | 2.8 s |
+| of one processor | 30 % | 25 % |
+
+What each server held:
+
+| | `YServer` | `@y/websocket-server` 0.1.1 |
+| --- | ---: | ---: |
+| memory before | 70.2 MB | 15.6 MB |
+| memory with the crowd | 523.9 MB | 575.3 MB |
+| memory after all have left | 70.2 MB | 15.4 MB |
+| the most that the system gave it | 835 MB | 976 MB |
+| sockets before, with the crowd, after | 4, 1 025, 4 | 1, 1 039, 1 |
+| processes, or timers in Node | 17, 1 038, 17 | 0, 1 138, 0 |
+
+Measured with Pharo 14 and Node 24.24.0 on an Apple M5 Max, both servers at the
+same time. The image of Pharo itself needs the 70 MB.
+
+- **The long times** are not those of the servers alone. All 1 000 clients of a
+  server are in one program, which stops for up to two seconds itself. In a
+  crowd of some seconds, while the documents are small, 99 of 100 changes need
+  less than 10 ms.
+- **The image collects its garbage** in about a quarter of a second when it holds
+  this much, and everybody waits meanwhile. In this hour it needed 30 seconds in
+  all for that.
+- **When all come at the same moment,** the system lets only some of them wait at
+  the door. The others are refused, and `y-websocket` tries again by itself.
+- **On Linux** the server needs more of the processor: between 90 and 100 % of one
+  with 1 000 clients, on the computers of GitHub, where the server in Node needs
+  between 25 and 45 %. The virtual machine tells the system about every open socket
+  again each time it waits. Half of the changes still arrive in about 3 ms.
+
+[Checks](checks.md#the-judge) says how to send the crowd again.
+
 ## What costs time
 
 - **Many small transactions.** Each one tells its observers and makes an update.
