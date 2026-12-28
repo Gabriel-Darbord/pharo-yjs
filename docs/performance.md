@@ -136,45 +136,46 @@ YNetworkMeasure new measure
 [The crowd](checks.md#the-judge) is 1 000 clients of the unmodified `y-websocket`
 on 100 documents, for one hour. Each person types every two seconds. In this hour
 they left about 11 600 times, lost their connection 11 600 times, and fell asleep
-6 600 times. Both servers kept their documents in a folder.
+6 650 times. Both servers kept their documents in a folder.
 
 In the end all copies of each document were equal, also a new one that was read
-when everybody had left. No connection failed at `YServer`.
+when everybody had left. `YServer` refused nobody, and had no error to tell.
 
 | | `YServer` | `@y/websocket-server` 0.1.1 |
 | --- | ---: | ---: |
-| all 1 000 are connected | 3.5 s | 0.6 s |
-| a change reaches another client, median | 0.8 ms | 0.7 ms |
-| the same, 99 of 100 are faster than | 190 ms | 161 ms |
-| the same, the slowest | 1.2 s | 1.5 s |
-| a document is open, median | 3.4 ms | 2.7 ms |
-| the same, 99 of 100 are faster than | 488 ms | 571 ms |
-| all copies are equal, after the last letter | 7.8 s | 2.8 s |
-| of one processor | 30 % | 25 % |
+| all 1 000 are connected | 2.0 s | 0.5 s |
+| a change reaches another client, median | 0.7 ms | 0.7 ms |
+| the same, 99 of 100 are faster than | 174 ms | 171 ms |
+| the same, the slowest | 1.0 s | 1.2 s |
+| a document is open, median | 3.1 ms | 2.6 ms |
+| the same, 99 of 100 are faster than | 472 ms | 539 ms |
+| all copies are equal, after the last letter | 2.6 s | 2.7 s |
+| of one processor | 29 % | 24 % |
 
 What each server held:
 
 | | `YServer` | `@y/websocket-server` 0.1.1 |
 | --- | ---: | ---: |
-| memory before | 70.2 MB | 15.6 MB |
-| memory with the crowd | 523.9 MB | 575.3 MB |
-| memory after all have left | 70.2 MB | 15.4 MB |
-| the most that the system gave it | 835 MB | 976 MB |
-| sockets before, with the crowd, after | 4, 1 025, 4 | 1, 1 039, 1 |
-| processes, or timers in Node | 17, 1 038, 17 | 0, 1 138, 0 |
+| memory before | 70.0 MB | 15.6 MB |
+| memory with the crowd | 523.9 MB | 574.0 MB |
+| memory after all have left | 70.1 MB | 15.5 MB |
+| the most that the system gave it | 865 MB | 1 006 MB |
+| sockets before, with the crowd, after | 4, 1 027, 4 | 1, 1 040, 1 |
+| processes, or timers in Node | 17, 1 040, 17 | 0, 1 139, 0 |
 
 Measured with Pharo 14 and Node 24.24.0 on an Apple M5 Max, both servers at the
 same time. The image of Pharo itself needs the 70 MB.
 
 - **The long times** are not those of the servers alone. All 1 000 clients of a
-  server are in one program, which stops for up to two seconds itself. In a
+  server are in one program, which stops for more than a second itself. In a
   crowd of some seconds, while the documents are small, 99 of 100 changes need
   less than 10 ms.
 - **The image collects its garbage** in about a quarter of a second when it holds
   this much, and everybody waits meanwhile. In this hour it needed 30 seconds in
   all for that.
 - **When all come at the same moment,** the system lets only some of them wait at
-  the door. The others are refused, and `y-websocket` tries again by itself.
+  the door. It turns the others away before the server sees them, and `y-websocket`
+  tries again by itself.
 - **On Linux** the server needs more of the processor: between 90 and 100 % of one
   with 1 000 clients, on the computers of GitHub, where the server in Node needs
   between 25 and 45 %. The virtual machine tells the system about every open socket
