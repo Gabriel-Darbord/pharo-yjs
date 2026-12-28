@@ -6,11 +6,11 @@
 // change them together. All labels and texts are invented.
 
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
+import { download } from './download.mjs'
 
 /** PermanentUserData writes in callbacks of setTimeout. Those that were asked for before this one run before it. */
 const settle = () => new Promise(resolve => setTimeout(resolve, 10))
@@ -263,21 +263,6 @@ const commit = '9ea3a4fb57b814292ce18dfd13c4f422e44e6c5c'
 const sums = JSON.parse(readFileSync(new URL('./upstream.sha256.json', import.meta.url), 'utf8'))
 const folder = new URL('./upstream/', import.meta.url)
 
-/** The tests of Yjs are not in its package. They are used from the disk when they are there. */
-const download = async () => {
-  mkdirSync(folder, { recursive: true })
-  for (const [path, sum] of Object.entries(sums)) {
-    const file = new URL(path.split('/').at(-1), folder)
-    if (!existsSync(file)) {
-      const answer = await fetch(`https://raw.githubusercontent.com/yjs/yjs/${commit}/${path}`)
-      if (!answer.ok) throw new Error(`${path}: ${answer.status}`)
-      writeFileSync(file, Buffer.from(await answer.arrayBuffer()))
-    }
-    const found = createHash('sha256').update(readFileSync(file)).digest('hex')
-    if (found !== sum) throw new Error(`${path} is another file than it was: ${found}`)
-  }
-}
-
 /** Run the tests of Yjs as they are, with the source in its package. What they load has to use that source too. */
 const runUpstream = async () => {
   const source = new URL('./node_modules/yjs/', import.meta.url)
@@ -297,7 +282,8 @@ const runUpstream = async () => {
   assert.ok(await runTests({ snapshot, encoding: { testPermanentUserData } }))
 }
 
-await download()
+// The tests of Yjs are not in its package.
+await download(`https://raw.githubusercontent.com/yjs/yjs/${commit}/`, sums, folder)
 await runUpstream()
 for (const [claim, check] of Object.entries(claims)) {
   await check()

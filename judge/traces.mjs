@@ -10,30 +10,16 @@
 
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import * as Y from 'yjs'
+import { download } from './download.mjs'
 
 const commit = '762fa6c51605c88a05ebe5c4b9d4540caca30b97'
 const folder = new URL('./traces/', import.meta.url)
 const results = new URL('./traces.json', import.meta.url)
 const files = JSON.parse(readFileSync(new URL('./traces.sha256.json', import.meta.url), 'utf8'))
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
-
-/** The traces are used from the disk when they are there, and are what they were when this was written. */
-const download = async () => {
-  mkdirSync(folder, { recursive: true })
-  for (const [path, sum] of Object.entries(files)) {
-    const file = new URL(path.split('/').at(-1), folder)
-    if (!existsSync(file)) {
-      const answer = await fetch(`https://raw.githubusercontent.com/josephg/editing-traces/${commit}/${path}`)
-      if (!answer.ok) throw new Error(`${path}: ${answer.status}`)
-      writeFileSync(file, Buffer.from(await answer.arrayBuffer()))
-    }
-    const found = sha256(readFileSync(file))
-    if (found !== sum) throw new Error(`${path} is another file than it was: ${found}`)
-  }
-}
 
 /** Traces count characters. Yjs counts UTF-16 units, which is the same while there is no character of two units. */
 const edit = (text, [position, deleted, inserted]) => {
@@ -120,7 +106,7 @@ const run = name => {
 if (process.argv[2] === 'run') {
   console.log(JSON.stringify(run(process.argv[3])))
 } else {
-  await download()
+  await download(`https://raw.githubusercontent.com/josephg/editing-traces/${commit}/`, files, folder)
   if (process.argv[2] !== 'download') {
     const names = Object.keys(files).map(path => path.split('/').at(-1).replace('.json.gz', ''))
     const all = {}
