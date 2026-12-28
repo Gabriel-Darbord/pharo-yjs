@@ -89,24 +89,29 @@ Everything runs in one image, and each number is the median of several runs:
 
 | | Our own | pharo-websocket |
 | --- | ---: | ---: |
-| a small change reaches ten other clients | 0.34 ms | 0.49 ms |
-| 200 open connections, both ends, nothing said yet | 8.0 MB | 9.1 MB |
-| the same, after 2 000 letters from each side | 10.9 MB | 13.1 MB |
-| open a text of 4 MB in one piece | 440 ms | 839 ms |
-| open a list of 4 MB in many pieces | 550 ms | 1 066 ms |
-| open 4 MB that cannot be compressed | 370 ms | 923 ms |
-| load the group `Network`, with nothing in the cache | 3.2 s | 1.7 s |
+| a small change reaches ten other clients | 0.33 ms | 0.49 ms |
+| 200 open connections, both ends, nothing said yet | 6.7 MB | 9.1 MB |
+| the same, after 2 000 letters from each side | 9.8 MB | 13.1 MB |
+| open a text of 4 MB in one piece | 340 ms | 839 ms |
+| open a list of 4 MB in many pieces | 420 ms | 1 066 ms |
+| open 4 MB that cannot be compressed | 330 ms | 923 ms |
+| load the group `Network`, with nothing in the cache | 3.4 s | 1.7 s |
 
 Measured with Pharo 14 on an Apple M5 Max. pharo-websocket also needs 5 MB once,
 for the engines that compress. All connections share them, so they are not in the
 table.
 
+We measured our own again after the server learned to serve a thousand clients.
+The numbers of pharo-websocket are from before, when our own needed 0.34 ms for the
+small change. A small change is as fast as then: the older version, measured again
+in the same way on the same day, also needs 0.33 ms.
+
 We keep our own, for these reasons:
 
 - Small changes are what the server sends most, and they take more than a third
   longer. Both set the same number of timers. But pharo-websocket starts a process
-  for nearly every message that it sends, and our own keeps one for each
-  connection.
+  for nearly every message that it sends. Our own sends in the process that has
+  something to say, and starts one only when the network is full.
 - A connection needs more memory. Without compression the 200 connections need
   11.4 MB after the 2 000 letters, which is still more.
 - A large document opens more slowly. When the network is full, both wait before

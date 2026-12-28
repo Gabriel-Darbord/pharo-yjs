@@ -69,7 +69,7 @@ YNetworkMeasure >> measure [
 	result
 		at: 'memory of 200 silent connections' put: (self memoryOfConnections: 200 saying: '' times: 3);
 		at: 'memory of 200 connections that spoke' put: (self memoryOfConnections: 200 saying: (self wordsOfSize: 2000) times: 3);
-		at: 'a small change reaches ten others' put: (self millisecondsToReach: 10 times: 500).
+		at: 'a small change reaches ten others' put: (self millisecondsToReach: 10 times: 2000 rounds: 9).
 	self documents keysAndValuesDo: [ :name :document | result at: 'open ' , name put: (self millisecondsToOpen: document times: 5) ].
 	^ result
 ]
@@ -142,6 +142,14 @@ YNetworkMeasure >> millisecondsToReach: anInteger times: times [
 					               anInteger timesRepeat: [ self waitForArrival ].
 					               Time microsecondClockValue - start ].
 			  (self medianOf: durations) / 1000.0 ]
+]
+
+{ #category : 'measuring' }
+YNetworkMeasure >> millisecondsToReach: anInteger times: times rounds: rounds [
+	"The same clients are a little faster or slower for as long as they live, so each round has new ones. Those of a measurement before this one may still be closing, which takes time from us: let them end first."
+
+	6 seconds wait.
+	^ self medianOf: ((1 to: rounds) collect: [ :index | self millisecondsToReach: anInteger times: times ])
 ]
 
 { #category : 'private' }
