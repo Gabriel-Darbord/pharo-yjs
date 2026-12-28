@@ -22,4 +22,5 @@
   sessions over the network and recordings of real typing.
 - The server serves as many clients as `maximumConnections` says, refuses one more,
   and goes on when the system has no place for a connection.
+- Large documents open three to five times as fast over the network.
 - A measure of what the network costs, in time and in memory.

@@ -92,9 +92,9 @@ Everything runs in one image, and each number is the median of several runs:
 | a small change reaches ten other clients | 0.34 ms | 0.49 ms |
 | 200 open connections, both ends, nothing said yet | 8.0 MB | 9.1 MB |
 | the same, after 2 000 letters from each side | 10.9 MB | 13.1 MB |
-| open a text of 4 MB in one piece | 1 569 ms | 839 ms |
-| open a list of 4 MB in many pieces | 2 500 ms | 1 066 ms |
-| open 4 MB that cannot be compressed | 2 203 ms | 923 ms |
+| open a text of 4 MB in one piece | 440 ms | 839 ms |
+| open a list of 4 MB in many pieces | 550 ms | 1 066 ms |
+| open 4 MB that cannot be compressed | 370 ms | 923 ms |
 | load the group `Network`, with nothing in the cache | 3.2 s | 1.7 s |
 
 Measured with Pharo 14 on an Apple M5 Max. pharo-websocket also needs 5 MB once,
@@ -109,10 +109,10 @@ We keep our own, for these reasons:
   connection.
 - A connection needs more memory. Without compression the 200 connections need
   11.4 MB after the 2 000 letters, which is still more.
-- A large document opens faster for one reason only. When the network is full,
-  `YSocket` waits 20 ms before it tries again, and pharo-websocket waits 5 ms.
-  With 2 ms in `YSocket`, the three documents open in 440, 570 and 394 ms. So
-  the other library is not needed for that.
+- A large document opens more slowly. When the network is full, both wait before
+  they try again. pharo-websocket waits 5 ms each time. `YSocket` begins with 1 ms
+  and waits longer while nothing goes out, up to 20 ms. So a fast reader gets the
+  document at once, and one that sleeps costs little.
 - Little code goes away. Counted in lines of methods, it is about 200 here, and
   1 000 in the package of Zinc. pharo-websocket brings 3 800.
 

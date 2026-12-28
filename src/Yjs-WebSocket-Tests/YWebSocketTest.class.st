@@ -122,6 +122,16 @@ YWebSocketTest >> testTooLargeMessage [
 ]
 
 { #category : 'tests' }
+YWebSocketTest >> testWaitForSpaceGrows [
+	"A large document would wait too long for a reader that is fast, and one that sleeps would cost too much."
+
+	| delays |
+	delays := OrderedCollection with: 1.
+	6 timesRepeat: [ delays addLast: (YSocket basicNew retryDelayAfter: delays last) ].
+	self assert: delays asArray equals: #( 1 2 4 8 16 20 20 )
+]
+
+{ #category : 'tests' }
 YWebSocketTest >> testWriterAndReaderWaitTogether [
 	"The one who gets the large messages rests now and then, so that the network is full, and writes small messages all the time. On Linux a plain socket stops here."
 
